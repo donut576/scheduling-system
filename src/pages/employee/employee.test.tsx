@@ -446,6 +446,47 @@ describe('EmployeePage', () => {
       });
     });
 
+    it('shows each leave period with its own leave type when editing', async () => {
+      const mixed: Employee = {
+        ...employees[0]!,
+        id: 'e4',
+        name: '林小美',
+        leaves: [
+          { start: '2026-10-11', end: '2026-10-15', leaveType: 'REGULAR_LEAVE' },
+          { start: '2026-12-24', end: '2026-12-25', leaveType: 'ANNUAL_LEAVE' },
+        ],
+        designatedLeaves: [
+          '2026-10-11',
+          '2026-10-12',
+          '2026-10-13',
+          '2026-10-14',
+          '2026-10-15',
+          '2026-12-24',
+          '2026-12-25',
+        ],
+      };
+      vi.mocked(useEmployeeList).mockReturnValue({
+        data: { list: [mixed], total: 1, page: 1, pageSize: 20 },
+        isLoading: false,
+        isError: false,
+        error: null,
+        refetch: vi.fn(),
+      } as unknown as ReturnType<typeof useEmployeeList>);
+
+      const user = userEvent.setup();
+      render(<EmployeePage />);
+
+      await user.click(screen.getByText('林小美'));
+
+      const modal = await screen.findByRole('dialog');
+      await waitFor(() => {
+        expect(within(modal).getByText('2026-10-11 ~ 2026-10-15')).toBeInTheDocument();
+      });
+      expect(within(modal).getByText('2026-12-24 ~ 2026-12-25')).toBeInTheDocument();
+      expect(screen.getByLabelText('移除休假日 2026-10-11 ~ 2026-10-15')).toBeInTheDocument();
+      expect(screen.getByLabelText('移除休假日 2026-12-24 ~ 2026-12-25')).toBeInTheDocument();
+    });
+
     it('disables designated leave editing for users without employee:designate_leave permission', async () => {
       usePermissionStore.getState().buildPermissions([], 'STAFF');
       const user = userEvent.setup();

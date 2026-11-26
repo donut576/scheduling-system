@@ -3,13 +3,13 @@ import { validate, parseId } from '../utils/validate.js';
 import { AppError, ERROR_CODES } from '../utils/response.js';
 import { getScope } from './scope.js';
 import { getEmployee } from './employees.js';
+import { LEAVE_TYPES, normalizeLeavePeriods, periodsFromDates } from './leaves.js';
 
 const fail = (msg, details = null) => new AppError(422, ERROR_CODES.VALIDATION_ERROR, `資料驗證失敗：${msg}`, details);
 
 const POSITIONS = ['STAFF', 'CONTRACT_STAFF', 'LEADER', 'MANAGER', 'ADMIN_STAFF', 'OTHER'];
 // 只有主任、副理可以同時屬於多個群組
 const MULTI_REGION_POSITIONS = ['LEADER', 'MANAGER'];
-const LEAVE_TYPES = ['REGULAR_LEAVE', 'ANNUAL_LEAVE', 'OTHER_LEAVE'];
 // 職位決定登入角色（權限）。只有管理員可以改職位，避免低權限者幫自己或別人升權。
 const ROLE_OF_POSITION = { STAFF: 'EMPLOYEE', CONTRACT_STAFF: 'EMPLOYEE', LEADER: 'LEADER', MANAGER: 'MANAGER', ADMIN_STAFF: 'ADMIN', OTHER: 'EMPLOYEE' };
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -64,6 +64,9 @@ export const validateBody = (raw, { partial }) => {
   const b = validate(raw, EMPLOYEE_SCHEMA);
   const details = parseLicenseDetails(raw?.licenseDetails);
   if (details) b.licenseDetails = details;
+  // 指定排休：新格式 leaves 每段各有假別；沒帶 leaves 時沿用舊的 designatedLeaves + leaveType
+  const leaves = normalizeLeavePeriods(raw?.leaves);
+  if (leaves) b.leaves = leaves;
   for (const k of ['name', 'phone', 'email', 'employeeNo']) if (typeof b[k] === 'string') b[k] = b[k].trim();
   if (b.email) b.email = b.email.toLowerCase();
   const errors = [];
@@ -181,24 +184,13 @@ const saveLicenses = (q, userId, b) => {
   return undefined;
 };
 
-// 把一串日期（YYYY-MM-DD）整理成連續的段落：['07-01','07-02','07-05'] → [{start:'07-01',end:'07-02'},{start:'07-05',end:'07-05'}]
-const DAY_MS = 24 * 60 * 60 * 1000;
-const toDateRuns = (dates) => {
-  const days = [...new Set(dates)].sort();
-  const runs = [];
-  for (const d of days) {
-    const last = runs[runs.length - 1];
-    const gap = last ? (Date.parse(`${d}T00:00:00Z`) - Date.parse(`${last.end}T00:00:00Z`)) / DAY_MS : 0;
-    if (last && gap === 1) last.end = d;
-    else runs.push({ start: d, end: d });
-  }
-  return runs;
-};
-
-const replaceLeaves = async (q, userId, dates, leaveType) => {
+// 整批覆蓋：先刪光舊的，再寫入每一段（含各自的假別）
+const replaceLeaves = async (q, userId, b) => {
+  const periods = b.leaves ?? (b.designatedLeaves ? periodsFromDates(b.designatedLeaves, b.leaveType) : undefined);
+  if (!periods) return;
   await q('DELETE FROM user_leaves WHERE user_id = $1::bigint', [userId]);
-  for (const r of toDateRuns(dates)) {
-    await q('INSERT INTO user_leaves (user_id, start_date, end_date, leave_type) VALUES ($1::bigint, $2::date, $3::date, $4)', [userId, r.start, r.end, leaveType || 'REGULAR_LEAVE']);
+  for (const r of periods) {
+    await q('INSERT INTO user_leaves (user_id, start_date, end_date, leave_type) VALUES ($1::bigint, $2::date, $3::date, $4)', [userId, r.start, r.end, r.leaveType]);
   }
 };
 
@@ -221,7 +213,7 @@ export const createEmployee = async (user, raw) => {
       const userId = r.rows[0].id;
       if (regionIds) await saveRegions(q, userId, regionIds);
       await saveLicenses(q, userId, b);
-      if (b.designatedLeaves) await replaceLeaves(q, userId, b.designatedLeaves, b.leaveType);
+      await replaceLeaves(q, userId, b);
       return userId;
     });
     return reload(id);
@@ -276,7 +268,7 @@ export const updateEmployee = async (user, rawId, raw) => {
         await q('DELETE FROM user_regions WHERE user_id = $1::bigint AND region_id <> (SELECT region_id FROM users WHERE id = $1::bigint)', [targetId]);
       }
       await saveLicenses(q, targetId, b);
-      if (b.designatedLeaves) await replaceLeaves(q, targetId, b.designatedLeaves, b.leaveType);
+      await replaceLeaves(q, targetId, b);
       return targetId;
     });
     return reload(id);

@@ -1,4 +1,4 @@
-import { useCallback, useState, useMemo, useEffect } from 'react';
+import { useCallback, useState, useMemo, useEffect, useRef } from 'react';
 import type { FC } from 'react';
 import {
   Alert,
@@ -43,6 +43,7 @@ import type { EmployeeFormData, EmployeeListParams } from '@/api/employee';
 import {
   LEAVE_TYPE_MAP,
   type Employee,
+  type LeaveType,
   type LicenseDetail,
   type PositionType,
 } from '@/types/employee';
@@ -53,94 +54,18 @@ import type { LicenseType } from '@/types/alert';
 import type { PaginatedResponse } from '@/types/common';
 import { useRegionAreas } from '@/queries/useRegionQueries';
 import {
-  expandRange,
-  formatLeaveRange,
-  formatLeaveRanges,
-  groupLeaveRanges,
-  mergeDates,
-} from '@/utils/leaveRanges';
+  addPeriod,
+  expandPeriods,
+  formatPeriod,
+  getLeavePeriods,
+  type LeavePeriod,
+} from '@/utils/leavePeriods';
 /**
  * 員工資料管理頁面
  * 整合 BaseTable，提供員工資料 CRUD、群組色彩編碼、指定休假設定與證照衝突驗證
  *
  * Validates: Requirements 11.1, 11.2, 11.3, 11.4, 11.5, 11.6
  */
-
-interface DesignatedLeavesEditorProps {
-  value?: string[];
-  onChange?: (value: string[]) => void;
-  /** 是否停用編輯（例如目前使用者不具備 employee:designate_leave 權限，僅組長／經理／
-   * 管理員可鍵入已知休假日），停用時僅顯示現有休假日清單，不可新增或移除 */
-  disabled?: boolean;
-  pickerOpen?: boolean;
-  onPickerOpenChange?: (open: boolean) => void;
-}
-
-/**
- * 指定排休設定介面
- * 由具備 employee:designate_leave 權限之組長／經理／管理員鍵入員工已知休假日
- * （年/月/日），提供 DatePicker 選取日期新增，並以可移除之 Tag 列表呈現已選日期
- */
-const DesignatedLeavesEditor: FC<DesignatedLeavesEditorProps> = ({
-  value = [],
-  onChange,
-  disabled = false,
-  pickerOpen,
-  onPickerOpenChange,
-}) => {
-  const { t } = useTranslation();
-  const ranges = useMemo(() => groupLeaveRanges(value), [value]);
-
-  // 選一段日期（含頭尾）後展開成每一天，與已有的日期合併
-  const handleAdd = useCallback(
-    (dates: [Dayjs | null, Dayjs | null] | null) => {
-      if (!dates?.[0] || !dates?.[1]) return;
-      const days = expandRange(dates[0].format('YYYY-MM-DD'), dates[1].format('YYYY-MM-DD'));
-      onChange?.(mergeDates(value, days));
-      onPickerOpenChange?.(false);
-    },
-    [value, onChange, onPickerOpenChange],
-  );
-
-  // 移除一整段
-  const handleRemove = useCallback(
-    (days: string[]) => onChange?.(value.filter((d) => !days.includes(d))),
-    [value, onChange],
-  );
-
-  return (
-    <Space direction="vertical" style={{ width: '100%' }} size="small">
-      <DatePicker.RangePicker
-        open={pickerOpen}
-        onOpenChange={onPickerOpenChange}
-        style={{ width: '100%' }}
-        format="YYYY-MM-DD"
-        value={null}
-        onChange={handleAdd}
-        placeholder={[t('employee.leaveStart'), t('employee.leaveEnd')]}
-        disabled={disabled}
-      />
-      <Space size={[4, 4]} wrap>
-        {ranges.map((r) => (
-          <Tag
-            key={r.start}
-            closable={!disabled}
-            onClose={() => handleRemove(r.days)}
-            closeIcon={
-              disabled ? undefined : (
-                <CloseOutlined
-                  aria-label={t('employee.removeDesignatedLeave', { date: formatLeaveRange(r) })}
-                />
-              )
-            }
-          >
-            {formatLeaveRange(r)}
-          </Tag>
-        ))}
-      </Space>
-    </Space>
-  );
-};
 
 const DEFAULT_PARAMS = { page: 1, pageSize: 18 };
 
@@ -184,6 +109,139 @@ const getLeaveTypeLabel = (lt: string | undefined, t: (k: string) => string): st
     OTHER_LEAVE: t('employee.leaveTypes.other'),
   };
   return map[lt] ?? LEAVE_TYPE_MAP[lt as keyof typeof LEAVE_TYPE_MAP] ?? lt;
+};
+
+const LEAVE_TYPE_COLORS: Record<string, string> = {
+  REGULAR_LEAVE: 'orange',
+  ANNUAL_LEAVE: 'blue',
+};
+
+/** 一段排休：假別標籤＋日期（同一個 Tag，日期單獨一個 span） */
+const LeavePeriodTag: FC<{
+  period: LeavePeriod;
+  onClose?: () => void;
+  closeLabel?: string;
+}> = ({ period, onClose, closeLabel }) => {
+  const { t } = useTranslation();
+  return (
+    <Tag
+      color={LEAVE_TYPE_COLORS[period.leaveType]}
+      closable={!!onClose}
+      onClose={onClose}
+      closeIcon={onClose ? <CloseOutlined aria-label={closeLabel} /> : undefined}
+    >
+      <span>{getLeaveTypeLabel(period.leaveType, t)}</span> <span>{formatPeriod(period)}</span>
+    </Tag>
+  );
+};
+
+interface DesignatedLeavesEditorProps {
+  value?: LeavePeriod[];
+  onChange?: (value: LeavePeriod[]) => void;
+  /** 是否停用編輯（例如目前使用者不具備 employee:designate_leave 權限，僅組長／經理／
+   * 管理員可鍵入已知休假日），停用時僅顯示現有休假日清單，不可新增或移除 */
+  disabled?: boolean;
+  pickerOpen?: boolean;
+  onPickerOpenChange?: (open: boolean) => void;
+}
+
+/**
+ * 指定排休設定介面
+ * 先選假別，再選日期區間新增；每一段各自記錄假別。
+ * 和已有的排休重疊時不新增並提示；日期相連且假別相同會自動合併。
+ */
+const DesignatedLeavesEditor: FC<DesignatedLeavesEditorProps> = ({
+  value = [],
+  onChange,
+  disabled = false,
+  pickerOpen,
+  onPickerOpenChange,
+}) => {
+  const { t } = useTranslation();
+  const [leaveType, setLeaveType] = useState<LeaveType>('REGULAR_LEAVE');
+  const [error, setError] = useState('');
+  // 日期選擇器關閉時可能把同一段日期再通知一次；剛新增成功的那一段不要當成重疊
+  const lastAdded = useRef<{ key: string; at: number } | null>(null);
+
+  const handleAdd = useCallback(
+    (dates: [Dayjs | null, Dayjs | null] | null) => {
+      if (!dates?.[0] || !dates?.[1]) return;
+      const start = dates[0].format('YYYY-MM-DD');
+      const end = dates[1].format('YYYY-MM-DD');
+      const key = `${start}|${end}|${leaveType}`;
+      if (lastAdded.current?.key === key && Date.now() - lastAdded.current.at < 1000) return;
+      const result = addPeriod(value, { start, end, leaveType });
+      onPickerOpenChange?.(false);
+      if (!result.ok) {
+        setError(t('employee.leaveOverlap'));
+        return;
+      }
+      setError('');
+      lastAdded.current = { key, at: Date.now() };
+      onChange?.(result.periods);
+    },
+    [value, leaveType, onChange, onPickerOpenChange, t],
+  );
+
+  // 移除一段
+  const handleRemove = useCallback(
+    (p: LeavePeriod) => {
+      setError('');
+      onChange?.(
+        value.filter(
+          (x) => !(x.start === p.start && x.end === p.end && x.leaveType === p.leaveType),
+        ),
+      );
+    },
+    [value, onChange],
+  );
+
+  return (
+    <Space direction="vertical" style={{ width: '100%' }} size="small">
+      <Radio.Group
+        value={leaveType}
+        disabled={disabled}
+        onChange={(e) => {
+          setLeaveType(e.target.value as LeaveType);
+          setError('');
+          onPickerOpenChange?.(true);
+        }}
+      >
+        <Radio value="REGULAR_LEAVE">{t('employee.leaveTypes.regular')}</Radio>
+        <Radio value="ANNUAL_LEAVE">{t('employee.leaveTypes.annual')}</Radio>
+        <Radio value="OTHER_LEAVE">{t('employee.leaveTypes.other')}</Radio>
+      </Radio.Group>
+      <DatePicker.RangePicker
+        open={pickerOpen}
+        onOpenChange={(open) => {
+          if (open) setError('');
+          onPickerOpenChange?.(open);
+        }}
+        style={{ width: '100%' }}
+        format="YYYY-MM-DD"
+        value={null}
+        onChange={handleAdd}
+        placeholder={[t('employee.leaveStart'), t('employee.leaveEnd')]}
+        disabled={disabled}
+        status={error ? 'error' : undefined}
+      />
+      {error && (
+        <div role="alert" style={{ color: 'var(--ant-color-error, #ff4d4f)' }}>
+          {error}
+        </div>
+      )}
+      <Space size={[4, 4]} wrap>
+        {value.map((p) => (
+          <LeavePeriodTag
+            key={`${p.start}-${p.end}-${p.leaveType}`}
+            period={p}
+            onClose={disabled ? undefined : () => handleRemove(p)}
+            closeLabel={t('employee.removeDesignatedLeave', { date: formatPeriod(p) })}
+          />
+        ))}
+      </Space>
+    </Space>
+  );
 };
 
 const getAreaLabel = (area: string | undefined, t: (k: string) => string): string => {
@@ -280,18 +338,15 @@ function renderEmployeeCard(
         </div>
         <div className="management-card-note" style={{ minHeight: '2.8em', marginBottom: 8 }}>
           <span>{t('employee.designatedLeave')}：</span>
-          {record.leaveType && (
-            <Tag color="orange" style={{ marginInlineEnd: 4 }}>
-              {getLeaveTypeLabel(record.leaveType, t)}
-            </Tag>
+          {getLeavePeriods(record).length > 0 ? (
+            <Space size={[4, 4]} wrap>
+              {getLeavePeriods(record).map((p) => (
+                <LeavePeriodTag key={`${p.start}-${p.end}-${p.leaveType}`} period={p} />
+              ))}
+            </Space>
+          ) : (
+            <span>-</span>
           )}
-          <span>
-            {(record.designatedLeaves ?? []).length > 0
-              ? formatLeaveRanges(record.designatedLeaves)
-              : record.leaveType
-                ? ''
-                : '-'}
-          </span>
         </div>
         <div className="management-card-licenses">
           <Space size={[4, 4]} wrap>
@@ -493,8 +548,7 @@ const EmployeePage: FC = () => {
         position: currentStaffEmployee.position,
         area: currentStaffEmployee.area || '台北',
         shift: currentStaffEmployee.shift || '早班',
-        leaveType: currentStaffEmployee.leaveType || 'REGULAR_LEAVE',
-        designatedLeaves: currentStaffEmployee.designatedLeaves || [],
+        leaves: getLeavePeriods(currentStaffEmployee),
         licenses:
           (currentStaffEmployee.licenses ?? []).length > 0
             ? currentStaffEmployee.licenses
@@ -516,6 +570,7 @@ const EmployeePage: FC = () => {
       groupId: `${area}-${shift}`,
       position: currentStaffEmployee.position,
       employeeNo: currentStaffEmployee.employeeNo,
+      leaves: getLeavePeriods(currentStaffEmployee),
       designatedLeaves: currentStaffEmployee.designatedLeaves || [],
     };
     await updateMutation.mutateAsync({ id: currentStaffEmployee.id, data: payload });
@@ -567,8 +622,7 @@ const EmployeePage: FC = () => {
             ? [record.groupId]
             : [],
         shift: record.shift || '早班',
-        leaveType: record.leaveType || 'REGULAR_LEAVE',
-        designatedLeaves: record.designatedLeaves || [],
+        leaves: getLeavePeriods(record),
         licenses: (record.licenses ?? []).length > 0 ? record.licenses : ['NONE'],
         licenseDetails: record.licenseDetails ?? [],
       });
@@ -598,6 +652,8 @@ const EmployeePage: FC = () => {
       ...values,
       groupId: primaryGroupId,
       groupIds,
+      // 每一段排休各有假別（leaves）；同時帶展開成每一天的清單，相容舊的使用端
+      designatedLeaves: expandPeriods(values.leaves ?? []),
       // 畫面上不再選班別：由群組名稱決定（「…晚」＝晚班，其餘早班），後端資料維持一致
       shift: shiftOfGroup(primaryGroupId),
       licenseDetails: canEditLicense
@@ -733,15 +789,16 @@ const EmployeePage: FC = () => {
       width: 220,
       render: (_value, record) => (
         <Space size={[4, 4]} wrap>
-          {record.leaveType && <Tag color="orange">{getLeaveTypeLabel(record.leaveType, t)}</Tag>}
-          {groupLeaveRanges(record.designatedLeaves).map((r) => (
-            <Tag key={r.start}>{formatLeaveRange(r)}</Tag>
+          {getLeavePeriods(record).map((p) => (
+            <LeavePeriodTag key={`${p.start}-${p.end}-${p.leaveType}`} period={p} />
           ))}
         </Space>
       ),
       exportHeader: t('employee.designatedLeave'),
       exportKey: (record) =>
-        `${record.leaveType ? getLeaveTypeLabel(record.leaveType, t) + ' ' : ''}${formatLeaveRanges(record.designatedLeaves)}`,
+        getLeavePeriods(record)
+          .map((p) => `${getLeaveTypeLabel(p.leaveType, t)} ${formatPeriod(p)}`)
+          .join('、'),
     },
     {
       title: t('employee.licenses'),
@@ -866,14 +923,7 @@ const EmployeePage: FC = () => {
                   description="員工個人如需安排指定排休或特休，請向直屬主任提出申請由主任統一排定。"
                   style={{ marginBottom: 12 }}
                 />
-                <Form.Item name="leaveType" noStyle initialValue="REGULAR_LEAVE">
-                  <Radio.Group disabled style={{ marginBottom: 8 }}>
-                    <Radio value="REGULAR_LEAVE">{t('employee.leaveTypes.regular')}</Radio>
-                    <Radio value="ANNUAL_LEAVE">{t('employee.leaveTypes.annual')}</Radio>
-                    <Radio value="OTHER_LEAVE">{t('employee.leaveTypes.other')}</Radio>
-                  </Radio.Group>
-                </Form.Item>
-                <Form.Item name="designatedLeaves" initialValue={[]}>
+                <Form.Item name="leaves" initialValue={[]}>
                   <DesignatedLeavesEditor disabled={true} />
                 </Form.Item>
               </Form.Item>
@@ -1075,15 +1125,8 @@ const EmployeePage: FC = () => {
           </Form.Item>
 
           <Form.Item label={t('employee.designatedLeave')}>
-            <Form.Item name="leaveType" noStyle initialValue="REGULAR_LEAVE">
-              <Radio.Group style={{ marginBottom: 8 }} onChange={() => setDatePickerOpen(true)}>
-                <Radio value="REGULAR_LEAVE">{t('employee.leaveTypes.regular')}</Radio>
-                <Radio value="ANNUAL_LEAVE">{t('employee.leaveTypes.annual')}</Radio>
-                <Radio value="OTHER_LEAVE">{t('employee.leaveTypes.other')}</Radio>
-              </Radio.Group>
-            </Form.Item>
             <Form.Item
-              name="designatedLeaves"
+              name="leaves"
               initialValue={[]}
               extra={!canDesignateLeave ? t('employee.designatedLeavePermissionHint') : undefined}
             >

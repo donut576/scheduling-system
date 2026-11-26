@@ -30,6 +30,8 @@ const SELECT_SQL = `SELECT u.id, u.name, u.phone, u.email, u.employee_no, u.is_a
   COALESCE((SELECT json_agg(json_build_object('id', r2.id::text, 'name', r2.name) ORDER BY r2.id)
     FROM user_regions ur JOIN regions r2 ON r2.id = ur.region_id WHERE ur.user_id = u.id), '[]'::json) AS regions,
   (SELECT ul.leave_type FROM user_leaves ul WHERE ul.user_id = u.id ORDER BY ul.start_date DESC LIMIT 1) AS leave_type,
+  COALESCE((SELECT json_agg(json_build_object('start', to_char(ul.start_date, 'YYYY-MM-DD'), 'end', to_char(ul.end_date, 'YYYY-MM-DD'),
+      'leaveType', ul.leave_type) ORDER BY ul.start_date) FROM user_leaves ul WHERE ul.user_id = u.id), '[]'::json) AS leave_periods,
   COALESCE((SELECT array_agg(DISTINCT to_char(d, 'YYYY-MM-DD')) FROM user_leaves ul
     CROSS JOIN LATERAL generate_series(ul.start_date::timestamp, ul.end_date::timestamp, interval '1 day') d
     WHERE ul.user_id = u.id), '{}') AS leaves,
@@ -57,7 +59,8 @@ export const mapEmployee = (row) => ({
   shift: row.shift_name || '',
   groupColor: row.color || '',
   leaveType: row.leave_type || undefined,
-  designatedLeaves: [...(row.leaves || [])].sort(),
+  leaves: row.leave_periods || [], // 每一段排休各有自己的假別 [{ start, end, leaveType }]
+  designatedLeaves: [...(row.leaves || [])].sort(), // 展開成每一天（排班警示、選員工沿用）
   licenses: row.licenses || [], // 今天有效的證照代碼（排班、舊功能沿用）
   licenseDetails: row.license_details || [], // 全部證照含生效日、到期日（沒有日期為 null）
   isActive: row.is_active,

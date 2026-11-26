@@ -493,6 +493,7 @@ export default {
     group: 'Group',
     designatedLeave: 'Request time off (RTO)',
     leaveStart: 'Start date',
+    leaveOverlap: 'These dates overlap an existing leave.',
     leaveEnd: 'End date',
     licenses: 'Licenses',
     licenseConflict: 'License Conflict',

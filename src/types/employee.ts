@@ -8,6 +8,13 @@ import type { LicenseType } from './alert';
 /** 休假類型 */
 export type LeaveType = 'REGULAR_LEAVE' | 'ANNUAL_LEAVE' | 'OTHER_LEAVE';
 
+/** 一段指定排休（含頭尾），每一段各自有假別 */
+export interface LeavePeriod {
+  start: string; // 起日 YYYY-MM-DD
+  end: string; // 迄日 YYYY-MM-DD，單日時與起日相同
+  leaveType: LeaveType;
+}
+
 /** 休假類型對應顯示文字 */
 export const LEAVE_TYPE_MAP: Record<LeaveType, string> = {
   REGULAR_LEAVE: '例假',
@@ -32,6 +39,8 @@ export interface Employee {
   shift: string;
   groupColor: string;
   leaveType?: LeaveType;
+  /** 每一段排休與各自的假別；舊資料沒有時由 designatedLeaves 與 leaveType 轉換 */
+  leaves?: LeavePeriod[];
   designatedLeaves: string[];
   licenses: LicenseType[];
   licenseDetails?: LicenseDetail[]; // 全部證照含期限；licenses 則是「今天有效」的代碼
