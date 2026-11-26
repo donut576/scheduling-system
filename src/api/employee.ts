@@ -23,7 +23,8 @@ export interface EmployeeFormData {
   email: string; // 信箱
   employeeNo: string; // 員工編號
   position: string; // 職位
-  groupId: string; // 所屬群組 id
+  groupId: string; // 所屬群組 id（主要群組；多個群組時是第一個）
+  groupIds?: string[]; // 所屬群組 id 清單（主任、副理可多個）
   groupName?: string; // 完整組別顯示名 (e.g., '台北早班')
   area?: string; // 地區 (e.g., '台北')
   shift?: string; // 班別 (e.g., '早班')

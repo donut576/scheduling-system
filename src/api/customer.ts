@@ -1,7 +1,7 @@
 // 客戶（Customer）相關 API 呼叫層
 // 提供客戶清單查詢、群組查詢、新增、更新與刪除等操作
 import apiInstance from './instance';
-import type { Customer, CustomerGroup } from '@/types/customer';
+import type { BackupContact, Customer, CustomerGroup } from '@/types/customer';
 import type { ApiResponse, PaginatedResponse } from '@/types/common';
 
 // 查詢客戶清單所需的參數
@@ -23,12 +23,12 @@ export interface CustomerFormData {
   longitude?: number; // 經度（用於地圖顯示）
   contactName: string; // 聯絡人姓名
   contactPhone: string; // 聯絡人電話
+  contactMobile?: string; // 聯絡人手機（選填）
   contactEmail?: string; // 聯絡人信箱（必填）
-  backupName?: string; // 備用窗口（選填，三欄要一起填）
-  backupPhone?: string;
-  backupEmail?: string;
+  backups?: BackupContact[]; // 備用窗口，只有一位（選填；姓名、電話／手機、信箱要一起填，整位留白會略過）
+  notifyEmails?: string[]; // 通知信箱：寄通知信時當副本（Cc），最多 50 個
   requiredLicenses: string[]; // 所需證照清單
-  licenseRestriction?: string; // 證照限制單選 (NONE, PEST_CONTROL, PROFESSIONAL, CUSTOM)
+  licenseRestrictions?: string[]; // 證照限制（可複選：PROFESSIONAL, SAFETY_6HR, CUSTOM；空陣列＝無）
   licenseRestrictionNote?: string; // 證照限制選取「備註」時填寫的特定證照說明
   remarks?: string; // 客戶通用備註
 }

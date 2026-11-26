@@ -75,3 +75,13 @@ test('mapTask：轉成前端 Task 格式（空值用空字串、id 為字串）'
   assert.equal(t.createdBy, '3');
   assert.equal(t.recurrenceId, undefined);
 });
+
+test('主任屬於多個群組：範圍是每個群組各自展開後的合併；副理多群組只看自己的群組', async () => {
+  const multi = async () => ['北早', '中區早'];
+  const leader = (await resolveTaskScope({ role: 'LEADER', no: 'L2' }, multi)).regionNames;
+  assert.ok(leader.includes('北早') && leader.includes('桃竹晚') && leader.includes('中區早') && leader.includes('南區晚'));
+  assert.equal(new Set(leader).size, leader.length);
+  const emp = await resolveTaskScope({ role: 'EMPLOYEE', no: 'E9' }, async () => ['北早']);
+  assert.deepEqual(emp.regionNames, ['北早']);
+  assert.deepEqual((await resolveTaskScope({ role: 'EMPLOYEE', no: 'E9' }, async () => null)).regionNames, []);
+});

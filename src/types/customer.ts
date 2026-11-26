@@ -6,6 +6,13 @@
 import type { LicenseType } from './alert';
 import type { RecurrenceRule, TaskType } from './task';
 
+/** 備用窗口（一位）；phone 是「電話／手機」同一欄 */
+export interface BackupContact {
+  name: string;
+  phone: string;
+  email: string;
+}
+
 /** 客戶（服務場域）資料 */
 export interface Customer {
   id: string;
@@ -24,11 +31,20 @@ export interface Customer {
   longitude?: number;
   contactName: string;
   contactPhone: string;
+  /** 主要聯絡人手機（選填） */
+  contactMobile?: string;
   contactEmail?: string;
+  /** 備用窗口（只有一位，所以最多一筆） */
+  backups?: BackupContact[];
+  /** 通知信箱：寄通知信時當副本（Cc），只有信箱 */
+  notifyEmails?: string[];
+  /** 第一位備用窗口（舊欄位，相容用；新程式請用 backups） */
   backupName?: string;
   backupPhone?: string;
   backupEmail?: string;
   requiredLicenses: LicenseType[];
+  /** 證照限制（可複選：PROFESSIONAL、SAFETY_6HR、CUSTOM；空陣列＝無） */
+  licenseRestrictions?: string[];
   licenseRestrictionNote?: string;
   remarks?: string;
 }
@@ -54,6 +70,8 @@ export interface CustomerBranch {
   contactName: string;
   contactPhone: string;
   requiredLicenses: LicenseType[];
+  /** 證照限制（可複選：PROFESSIONAL、SAFETY_6HR、CUSTOM；空陣列＝無） */
+  licenseRestrictions?: string[];
   licenseRestrictionNote?: string;
 }
 

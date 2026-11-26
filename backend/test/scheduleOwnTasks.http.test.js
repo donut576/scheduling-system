@@ -25,7 +25,7 @@ test('員工被指派到「別的轄區」的客戶，仍看得到自己的任�
   const base = `http://localhost:${server.address().port}/api/v1`;
   const staff = (await pool.query(`SELECT u.id, rg.name AS region FROM users u JOIN regions rg ON rg.id = u.region_id WHERE u.employee_no = 'STAFF01'`)).rows[0];
   // 找一個不屬於 STAFF01 轄區、且沒有證照限制的客戶（避免被證照警示擋住）
-  const out = (await pool.query(`SELECT c.id FROM customers c WHERE c.is_active AND c.license_restriction = 'NONE' AND NOT EXISTS (
+  const out = (await pool.query(`SELECT c.id FROM customers c WHERE c.is_active AND c.license_restrictions = '{}' AND NOT EXISTS (
       SELECT 1 FROM region_areas ra JOIN regions rg ON rg.id = ra.region_id
       WHERE rg.name = $1 AND ra.city = c.city AND (ra.district IS NULL OR ra.district = c.district)) ORDER BY c.id LIMIT 1`, [staff.region])).rows[0];
   if (!out) return t.skip('找不到轄區外的客戶，略過');

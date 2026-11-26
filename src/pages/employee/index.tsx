@@ -32,7 +32,7 @@ import {
 import { usePermissionStore } from '@/stores/usePermissionStore';
 import { useUserStore } from '@/stores/useUserStore';
 import { LICENSE_TYPE_MAP } from '@/constants/licenseTypes';
-import { POSITION_MAP } from '@/constants/positions';
+import { MULTI_GROUP_POSITIONS, POSITION_MAP } from '@/constants/positions';
 import { PERMISSIONS } from '@/constants/permissions';
 import { hasLicenseConflict, hasOnlyPestControlLicense } from '@/utils/licenseValidation';
 import { getGroupColor } from '@/utils/groupColor';
@@ -40,7 +40,12 @@ import { formatPhone } from '@/utils/format';
 import { normalizeRegion, getAreaShortLabel } from '@/utils/regionMapping';
 import { isRealApi } from '@/utils/dataSource';
 import type { EmployeeFormData, EmployeeListParams } from '@/api/employee';
-import { LEAVE_TYPE_MAP, type Employee, type LicenseDetail } from '@/types/employee';
+import {
+  LEAVE_TYPE_MAP,
+  type Employee,
+  type LicenseDetail,
+  type PositionType,
+} from '@/types/employee';
 import LicenseChip from '@/components/business/LicenseChip';
 import LicensePeriodEditor from '@/components/business/LicensePeriodEditor';
 import { buildLicenseDetails } from '@/utils/licenseExpiry';
@@ -147,6 +152,7 @@ const getPositionLabel = (pos: string | undefined, t: (k: string) => string): st
     MANAGER: t('employee.positions.manager'),
     ADMIN_STAFF: t('employee.positions.adminStaff'),
     CONTRACT_STAFF: t('employee.positions.contractStaff'),
+    OTHER: t('employee.positions.other'),
   };
   return map[pos] ?? POSITION_MAP[pos as keyof typeof POSITION_MAP] ?? pos;
 };
@@ -193,6 +199,10 @@ const getAreaLabel = (area: string | undefined, t: (k: string) => string): strin
 
 // 員工一覽、匯出的「組別」：群組名稱已含早／晚（北早、北一晚…），不再另外顯示班別
 const getDisplayGroup = (record: Employee, t: (k: string) => string): string => {
+  // 主任、副理可有多個組別：全部列出
+  if ((record.groupNames?.length ?? 0) > 1) {
+    return (record.groupNames ?? []).map((n) => getAreaLabel(n, t)).join('、');
+  }
   if (record.area) return getAreaLabel(record.area, t);
   return record.groupName || '-';
 };
@@ -330,6 +340,9 @@ const EmployeePage: FC = () => {
   const [form] = Form.useForm<EmployeeFormData>();
   const canEditLicense = user?.role === 'ADMIN' || user?.role === 'MANAGER';
   const watchedLicenses = (Form.useWatch('licenses', form) as string[] | undefined) ?? [];
+  // 職位是主任、副理時，組別可以多選
+  const watchedPosition = Form.useWatch('position', form) as string | undefined;
+  const multiGroup = MULTI_GROUP_POSITIONS.includes(watchedPosition as PositionType);
   const { data: regionData } = useRegionAreas();
 
   // 組別選單：後端的 12 個群組，值是群組 id
@@ -548,6 +561,11 @@ const EmployeePage: FC = () => {
         employeeNo: record.employeeNo,
         position: record.position,
         area: record.groupId,
+        groupIds: record.groupIds?.length
+          ? record.groupIds
+          : record.groupId
+            ? [record.groupId]
+            : [],
         shift: record.shift || '早班',
         leaveType: record.leaveType || 'REGULAR_LEAVE',
         designatedLeaves: record.designatedLeaves || [],
@@ -569,11 +587,19 @@ const EmployeePage: FC = () => {
   // 送出表單：依是否為編輯模式呼叫更新或建立 API
   const handleModalOk = useCallback(async () => {
     const values = await form.validateFields();
+    // 主任、副理可多選組別，其他職位只有一個；第一個是主要組別
+    const groupIds = MULTI_GROUP_POSITIONS.includes(values.position as PositionType)
+      ? (values.groupIds ?? [])
+      : values.area
+        ? [values.area]
+        : [];
+    const primaryGroupId = groupIds[0] ?? '';
     const payload = {
       ...values,
-      groupId: values.area ?? '',
+      groupId: primaryGroupId,
+      groupIds,
       // 畫面上不再選班別：由群組名稱決定（「…晚」＝晚班，其餘早班），後端資料維持一致
-      shift: shiftOfGroup(values.area),
+      shift: shiftOfGroup(primaryGroupId),
       licenseDetails: canEditLicense
         ? buildLicenseDetails(values.licenses ?? [], values.licenseDetails)
         : undefined,
@@ -624,6 +650,7 @@ const EmployeePage: FC = () => {
       { label: t('employee.positions.leader'), value: 'LEADER' },
       { label: t('employee.positions.manager'), value: 'MANAGER' },
       { label: t('employee.positions.adminStaff'), value: 'ADMIN_STAFF' },
+      { label: t('employee.positions.other'), value: 'OTHER' },
     ],
     [t],
   );
@@ -688,7 +715,7 @@ const EmployeePage: FC = () => {
     {
       title: t('employee.group'),
       key: 'group',
-      width: 120,
+      width: 160,
       render: (_value, record) => {
         const displayGroup = getDisplayGroup(record, t);
         return (
@@ -997,22 +1024,52 @@ const EmployeePage: FC = () => {
             <Select
               placeholder={t('employee.positionPlaceholder')}
               options={localizedPositionOptions}
+              onChange={(next: string) => {
+                // 職位在「可多選組別」與「只能選一個」之間切換時，帶著已選的組別過去
+                const toMulti = MULTI_GROUP_POSITIONS.includes(next as PositionType);
+                const { area, groupIds } = form.getFieldsValue(['area', 'groupIds']);
+                if (toMulti) {
+                  if (!(groupIds?.length ?? 0) && area) form.setFieldsValue({ groupIds: [area] });
+                } else if (groupIds?.length) {
+                  form.setFieldsValue({ area: groupIds[0], groupIds: undefined });
+                }
+              }}
             />
           </Form.Item>
-          <Form.Item label={t('employee.group')} required style={{ marginBottom: 16 }}>
+          <Form.Item
+            label={t('employee.group')}
+            required
+            style={{ marginBottom: 16 }}
+            extra={multiGroup ? t('employee.groupMultiHint') : undefined}
+          >
             <Row gutter={12}>
               <Col span={24}>
-                <Form.Item
-                  name="area"
-                  noStyle
-                  rules={[{ required: true, message: t('employee.groupRequired') }]}
-                >
-                  <Select
-                    placeholder={t('employee.groupPlaceholder')}
-                    options={localizedAreaOptions}
-                    style={{ width: '100%' }}
-                  />
-                </Form.Item>
+                {multiGroup ? (
+                  <Form.Item
+                    name="groupIds"
+                    noStyle
+                    rules={[{ required: true, message: t('employee.groupRequired') }]}
+                  >
+                    <Select
+                      mode="multiple"
+                      placeholder={t('employee.groupMultiPlaceholder')}
+                      options={localizedAreaOptions}
+                      style={{ width: '100%' }}
+                    />
+                  </Form.Item>
+                ) : (
+                  <Form.Item
+                    name="area"
+                    noStyle
+                    rules={[{ required: true, message: t('employee.groupRequired') }]}
+                  >
+                    <Select
+                      placeholder={t('employee.groupPlaceholder')}
+                      options={localizedAreaOptions}
+                      style={{ width: '100%' }}
+                    />
+                  </Form.Item>
+                )}
               </Col>
             </Row>
           </Form.Item>

@@ -19,7 +19,7 @@ CREATE TABLE region_areas (
 CREATE INDEX idx_region_areas_area ON region_areas(city, district);
 CREATE TABLE positions (          -- 職位
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  code text NOT NULL UNIQUE,      -- STAFF / CONTRACT_STAFF / LEADER(主任) / MANAGER(副理) / ADMIN_STAFF
+  code text NOT NULL UNIQUE,      -- STAFF / CONTRACT_STAFF / LEADER(主任) / MANAGER(副理) / ADMIN_STAFF / OTHER(其他人員)
   name text NOT NULL
 );
 CREATE TABLE shifts (             -- 班別
@@ -92,6 +92,12 @@ CREATE TABLE password_reset_tokens (  -- 忘記密碼寄信的重設連結（只
 CREATE INDEX idx_reset_tokens_user ON password_reset_tokens(user_id, created_at DESC);
 ALTER TABLE regions ADD CONSTRAINT fk_region_leader FOREIGN KEY (leader_id) REFERENCES users(id);
 
+CREATE TABLE user_regions (       -- 員工所屬群組（多對多）：主任、副理可同時屬於多個群組；其他職位只有一個。users.region_id 存其中的主要群組（第一個）
+  user_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  region_id bigint NOT NULL REFERENCES regions(id) ON DELETE CASCADE,
+  PRIMARY KEY (user_id, region_id)
+);
+
 CREATE TABLE user_licenses (      -- 持有證照與期限
   user_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   license_id bigint NOT NULL REFERENCES licenses(id),
@@ -122,9 +128,11 @@ CREATE TABLE customers (          -- 分店／服務場域
   district text,                  -- 行政區
   address text,
   latitude numeric(9,6), longitude numeric(9,6),
-  license_restriction text NOT NULL DEFAULT 'NONE' CHECK (license_restriction IN ('NONE','PEST_CONTROL','PROFESSIONAL','CUSTOM')), -- 無／需施藥／需專技／其他
+  -- 證照限制可複選：需專技／需一般安全衛生6小時／其他；空陣列＝無
+  license_restrictions text[] NOT NULL DEFAULT '{}' CHECK (license_restrictions <@ ARRAY['PROFESSIONAL','SAFETY_6HR','CUSTOM']::text[]),
   license_restriction_note text,                    -- 選「其他」時必填
-  CONSTRAINT chk_license_note CHECK (license_restriction <> 'CUSTOM' OR length(trim(coalesce(license_restriction_note,''))) > 0),
+  CONSTRAINT chk_license_note CHECK (NOT ('CUSTOM' = ANY(license_restrictions)) OR length(trim(coalesce(license_restriction_note,''))) > 0),
+  notify_emails text[] NOT NULL DEFAULT '{}' CHECK (cardinality(notify_emails) <= 50), -- 通知信箱：寄信時當副本（Cc），只有信箱，最多 50 個
   remarks text,
   is_active boolean NOT NULL DEFAULT true,
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -132,12 +140,13 @@ CREATE TABLE customers (          -- 分店／服務場域
 );
 -- 同一集團下的分店名稱只對「啟用中」的資料要求唯一，停用後可重新建立同名分店
 CREATE UNIQUE INDEX uq_customers_group_name_active ON customers(group_id, name) WHERE is_active;
-CREATE TABLE customer_contacts (  -- 聯絡人：每位各自一個 email，最多 2 位
+CREATE TABLE customer_contacts (  -- 聯絡人：slot 1 = 主要聯絡人（必填）；slot 2 = 備用窗口（只有一位，選填）
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   customer_id bigint NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
-  slot smallint NOT NULL CHECK (slot IN (1,2)),   -- 1=主要（必填）2=次要（選填）
+  slot smallint NOT NULL CHECK (slot BETWEEN 1 AND 2),
   name text NOT NULL,
-  phone text,
+  phone text,                     -- 主要聯絡人：市話；備用窗口：電話／手機（同一欄）
+  mobile text,                    -- 主要聯絡人的手機（備用窗口不使用）
   email text NOT NULL,
   UNIQUE (customer_id, slot)
 );

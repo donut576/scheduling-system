@@ -134,32 +134,32 @@ INSERT INTO customer_groups (name) VALUES
   ('誠品生活股份有限公司'),
   ('台灣麥當勞餐廳股份有限公司'),
   ('全家便利商店股份有限公司');
-INSERT INTO customers (group_id, name, city, district, address, latitude, longitude, license_restriction) VALUES
-  ((SELECT id FROM customer_groups WHERE name='星耀科技股份有限公司'),'內湖三期辦公室','台北市','內湖區','台北市內湖區瑞光路588號',25.0796,121.5766,'NONE'),
-  ((SELECT id FROM customer_groups WHERE name='星耀科技股份有限公司'),'新竹科學園區廠','新竹市','東區','新竹市東區科學園路2號',24.7867,120.9847,'PROFESSIONAL'),
-  ((SELECT id FROM customer_groups WHERE name='陽光連鎖餐飲集團'),'台中西屯門市','台中市','西屯區','台中市西屯區台灣大道三段99號',24.1626,120.6407,'PEST_CONTROL'),
-  ((SELECT id FROM customer_groups WHERE name='陽光連鎖餐飲集團'),'台南永康門市','台南市','永康區','台南市永康區中華路12號',23.0185,120.2312,'PEST_CONTROL'),
-  ((SELECT id FROM customer_groups WHERE name='綠地物業管理顧問'),'板橋大樓管理處','新北市','板橋區','新北市板橋區文化路二段182號',25.0143,121.4626,'NONE'),
-  ((SELECT id FROM customer_groups WHERE name='綠地物業管理顧問'),'桃園青埔社區','桃園市','中壢區','桃園市中壢區青埔一街66號',24.9836,121.2168,'NONE'),
-  ((SELECT id FROM customer_groups WHERE name='鼎泰豐餐飲股份有限公司'),'信義旗艦店','台北市','大安區','台北市大安區信義路二段194號',25.0337,121.5301,'PEST_CONTROL'),
-  ((SELECT id FROM customer_groups WHERE name='鼎泰豐餐飲股份有限公司'),'101店','台北市','信義區','台北市信義區市府路45號B1',25.0336,121.5645,'PEST_CONTROL'),
-  ((SELECT id FROM customer_groups WHERE name='台北金融大樓股份有限公司'),'台北101購物中心','台北市','信義區','台北市信義區信義路五段7號',25.0339,121.5644,'PROFESSIONAL'),
-  ((SELECT id FROM customer_groups WHERE name='台北金融大樓股份有限公司'),'台北101辦公大樓','台北市','信義區','台北市信義區信義路五段7號35F',25.0339,121.5644,'PROFESSIONAL'),
-  ((SELECT id FROM customer_groups WHERE name='台灣積體電路製造'),'竹科八廠','新竹市','東區','新竹市東區力行二路3號',24.7758,121.0142,'PROFESSIONAL'),
-  ((SELECT id FROM customer_groups WHERE name='台灣積體電路製造'),'中科十五廠','台中市','大雅區','台中市大雅區科雅六路1號',24.2125,120.6189,'PROFESSIONAL'),
-  ((SELECT id FROM customer_groups WHERE name='台灣積體電路製造'),'南科十八廠','台南市','善化區','台南市善化區善工一路1號',23.1167,120.2798,'PEST_CONTROL'),
-  ((SELECT id FROM customer_groups WHERE name='遠東百貨股份有限公司'),'信義A13','台北市','信義區','台北市信義區松仁路58號',25.0366,121.5678,'PEST_CONTROL'),
-  ((SELECT id FROM customer_groups WHERE name='遠東百貨股份有限公司'),'板橋大遠百','新北市','板橋區','新北市板橋區新站路28號',25.0135,121.4651,'PEST_CONTROL'),
-  ((SELECT id FROM customer_groups WHERE name='晶華國際酒店集團'),'台北晶華酒店','台北市','中山區','台北市中山區中山北路二段39巷3號',25.0538,121.5242,'PEST_CONTROL'),
-  ((SELECT id FROM customer_groups WHERE name='晶華國際酒店集團'),'台南晶英酒店','台南市','中西區','台南市中西區和意路1號',22.9881,120.1989,'PEST_CONTROL'),
-  ((SELECT id FROM customer_groups WHERE name='誠品生活股份有限公司'),'松菸店','台北市','信義區','台北市信義區菸廠路88號',25.0441,121.5606,'PROFESSIONAL'),
-  ((SELECT id FROM customer_groups WHERE name='誠品生活股份有限公司'),'新店裕隆城店','新北市','新店區','新北市新店區中興路三段70號',24.9785,121.5456,'PEST_CONTROL'),
-  ((SELECT id FROM customer_groups WHERE name='台灣麥當勞餐廳股份有限公司'),'台北民生店','台北市','松山區','台北市松山區民生東路三段135號',25.0583,121.5478,'PEST_CONTROL'),
-  ((SELECT id FROM customer_groups WHERE name='台灣麥當勞餐廳股份有限公司'),'台北桂林店','台北市','萬華區','台北市萬華區桂林路1號',25.0381,121.5065,'PEST_CONTROL'),
-  ((SELECT id FROM customer_groups WHERE name='全家便利商店股份有限公司'),'桃園龜山門市','桃園市','龜山區','桃園市龜山區文化一路100號',25.0197,121.3647,'PEST_CONTROL'),
-  ((SELECT id FROM customer_groups WHERE name='全家便利商店股份有限公司'),'基隆海洋門市','基隆市','仁愛區','基隆市仁愛區忠一路1號',25.1312,121.7415,'PEST_CONTROL'),
-  ((SELECT id FROM customer_groups WHERE name='全家便利商店股份有限公司'),'嘉義東區門市','嘉義市','東區','嘉義市東區中山路550號',23.4801,120.4491,'PEST_CONTROL'),
-  ((SELECT id FROM customer_groups WHERE name='誠品生活股份有限公司'),'嘉義市立美術館限定店','嘉義市','西區','嘉義市西區廣寧街101號',23.47688713234141,120.44087130787683,'NONE');
+INSERT INTO customers (group_id, name, city, district, address, latitude, longitude, license_restrictions) VALUES
+  ((SELECT id FROM customer_groups WHERE name='星耀科技股份有限公司'),'內湖三期辦公室','台北市','內湖區','台北市內湖區瑞光路588號',25.0796,121.5766,'{}'),
+  ((SELECT id FROM customer_groups WHERE name='星耀科技股份有限公司'),'新竹科學園區廠','新竹市','東區','新竹市東區科學園路2號',24.7867,120.9847,'{PROFESSIONAL}'),
+  ((SELECT id FROM customer_groups WHERE name='陽光連鎖餐飲集團'),'台中西屯門市','台中市','西屯區','台中市西屯區台灣大道三段99號',24.1626,120.6407,'{SAFETY_6HR}'),
+  ((SELECT id FROM customer_groups WHERE name='陽光連鎖餐飲集團'),'台南永康門市','台南市','永康區','台南市永康區中華路12號',23.0185,120.2312,'{SAFETY_6HR}'),
+  ((SELECT id FROM customer_groups WHERE name='綠地物業管理顧問'),'板橋大樓管理處','新北市','板橋區','新北市板橋區文化路二段182號',25.0143,121.4626,'{}'),
+  ((SELECT id FROM customer_groups WHERE name='綠地物業管理顧問'),'桃園青埔社區','桃園市','中壢區','桃園市中壢區青埔一街66號',24.9836,121.2168,'{}'),
+  ((SELECT id FROM customer_groups WHERE name='鼎泰豐餐飲股份有限公司'),'信義旗艦店','台北市','大安區','台北市大安區信義路二段194號',25.0337,121.5301,'{SAFETY_6HR}'),
+  ((SELECT id FROM customer_groups WHERE name='鼎泰豐餐飲股份有限公司'),'101店','台北市','信義區','台北市信義區市府路45號B1',25.0336,121.5645,'{SAFETY_6HR}'),
+  ((SELECT id FROM customer_groups WHERE name='台北金融大樓股份有限公司'),'台北101購物中心','台北市','信義區','台北市信義區信義路五段7號',25.0339,121.5644,'{PROFESSIONAL}'),
+  ((SELECT id FROM customer_groups WHERE name='台北金融大樓股份有限公司'),'台北101辦公大樓','台北市','信義區','台北市信義區信義路五段7號35F',25.0339,121.5644,'{PROFESSIONAL}'),
+  ((SELECT id FROM customer_groups WHERE name='台灣積體電路製造'),'竹科八廠','新竹市','東區','新竹市東區力行二路3號',24.7758,121.0142,'{PROFESSIONAL}'),
+  ((SELECT id FROM customer_groups WHERE name='台灣積體電路製造'),'中科十五廠','台中市','大雅區','台中市大雅區科雅六路1號',24.2125,120.6189,'{PROFESSIONAL}'),
+  ((SELECT id FROM customer_groups WHERE name='台灣積體電路製造'),'南科十八廠','台南市','善化區','台南市善化區善工一路1號',23.1167,120.2798,'{SAFETY_6HR}'),
+  ((SELECT id FROM customer_groups WHERE name='遠東百貨股份有限公司'),'信義A13','台北市','信義區','台北市信義區松仁路58號',25.0366,121.5678,'{SAFETY_6HR}'),
+  ((SELECT id FROM customer_groups WHERE name='遠東百貨股份有限公司'),'板橋大遠百','新北市','板橋區','新北市板橋區新站路28號',25.0135,121.4651,'{SAFETY_6HR}'),
+  ((SELECT id FROM customer_groups WHERE name='晶華國際酒店集團'),'台北晶華酒店','台北市','中山區','台北市中山區中山北路二段39巷3號',25.0538,121.5242,'{SAFETY_6HR}'),
+  ((SELECT id FROM customer_groups WHERE name='晶華國際酒店集團'),'台南晶英酒店','台南市','中西區','台南市中西區和意路1號',22.9881,120.1989,'{SAFETY_6HR}'),
+  ((SELECT id FROM customer_groups WHERE name='誠品生活股份有限公司'),'松菸店','台北市','信義區','台北市信義區菸廠路88號',25.0441,121.5606,'{PROFESSIONAL}'),
+  ((SELECT id FROM customer_groups WHERE name='誠品生活股份有限公司'),'新店裕隆城店','新北市','新店區','新北市新店區中興路三段70號',24.9785,121.5456,'{SAFETY_6HR}'),
+  ((SELECT id FROM customer_groups WHERE name='台灣麥當勞餐廳股份有限公司'),'台北民生店','台北市','松山區','台北市松山區民生東路三段135號',25.0583,121.5478,'{SAFETY_6HR}'),
+  ((SELECT id FROM customer_groups WHERE name='台灣麥當勞餐廳股份有限公司'),'台北桂林店','台北市','萬華區','台北市萬華區桂林路1號',25.0381,121.5065,'{SAFETY_6HR}'),
+  ((SELECT id FROM customer_groups WHERE name='全家便利商店股份有限公司'),'桃園龜山門市','桃園市','龜山區','桃園市龜山區文化一路100號',25.0197,121.3647,'{SAFETY_6HR}'),
+  ((SELECT id FROM customer_groups WHERE name='全家便利商店股份有限公司'),'基隆海洋門市','基隆市','仁愛區','基隆市仁愛區忠一路1號',25.1312,121.7415,'{SAFETY_6HR}'),
+  ((SELECT id FROM customer_groups WHERE name='全家便利商店股份有限公司'),'嘉義東區門市','嘉義市','東區','嘉義市東區中山路550號',23.4801,120.4491,'{SAFETY_6HR}'),
+  ((SELECT id FROM customer_groups WHERE name='誠品生活股份有限公司'),'嘉義市立美術館限定店','嘉義市','西區','嘉義市西區廣寧街101號',23.47688713234141,120.44087130787683,'{}');
 INSERT INTO customer_contacts (customer_id, slot, name, phone, email) SELECT c.id, 1, v.contact, v.phone, v.email FROM (VALUES
   ('星耀科技股份有限公司','內湖三期辦公室','林志豪','02-87911234','contact01@example.com'),
   ('星耀科技股份有限公司','新竹科學園區廠','陳雅婷','03-5781234','contact02@example.com'),
@@ -245,3 +245,6 @@ INSERT INTO task_assignees (task_id, user_id, assigned_by) SELECT t.id, u.id, (S
 UPDATE tasks SET is_overnight = TRUE WHERE time_mode = 'FIXED' AND end_time < start_time;
 
 COMMIT;
+-- 補齊 user_regions（開發範例資料用 region_id 直接寫入 users）
+INSERT INTO user_regions (user_id, region_id) SELECT id, region_id FROM users WHERE region_id IS NOT NULL ON CONFLICT DO NOTHING;
+UPDATE customers SET notify_emails = ARRAY['kitchen.keelung@example.com','manager.keelung@example.com'] WHERE name = '基隆海洋門市';

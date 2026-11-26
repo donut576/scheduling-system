@@ -2,7 +2,11 @@ import { query } from '../db.js';
 import { validate, parseId } from '../utils/validate.js';
 import { parsePaging, toPage } from '../utils/pagination.js';
 import { AppError, ERROR_CODES } from '../utils/response.js';
-import { getScope, scopeCondition } from './scope.js';
+import { getScope } from './scope.js';
+
+// 員工是否屬於指定名稱的群組之一（placeholder 的內容是字串陣列）
+const EXISTS_REGION_NAMES = (placeholder) => `EXISTS (SELECT 1 FROM user_regions ur JOIN regions r2 ON r2.id = ur.region_id
+    WHERE ur.user_id = u.id AND r2.name = ANY(${placeholder}::text[]))`;
 
 const LIST_SCHEMA = {
   keyword: { type: 'string', max: 50 },
@@ -23,6 +27,8 @@ const FROM_SQL = `FROM users u
 // 密碼等敏感欄位完全不查。持有證照只算「今天有效」的；指定休假把區間展開成每一天。
 const SELECT_SQL = `SELECT u.id, u.name, u.phone, u.email, u.employee_no, u.is_active, p.code AS position,
   rg.id AS region_id, rg.name AS region_name, rg.color, sh.name AS shift_name,
+  COALESCE((SELECT json_agg(json_build_object('id', r2.id::text, 'name', r2.name) ORDER BY r2.id)
+    FROM user_regions ur JOIN regions r2 ON r2.id = ur.region_id WHERE ur.user_id = u.id), '[]'::json) AS regions,
   (SELECT ul.leave_type FROM user_leaves ul WHERE ul.user_id = u.id ORDER BY ul.start_date DESC LIMIT 1) AS leave_type,
   COALESCE((SELECT array_agg(DISTINCT to_char(d, 'YYYY-MM-DD')) FROM user_leaves ul
     CROSS JOIN LATERAL generate_series(ul.start_date::timestamp, ul.end_date::timestamp, interval '1 day') d
@@ -42,8 +48,11 @@ export const mapEmployee = (row) => ({
   email: row.email || '',
   employeeNo: row.employee_no,
   position: row.position,
-  groupId: row.region_id ? String(row.region_id) : '',
+  groupId: row.region_id ? String(row.region_id) : '', // 主要群組（第一個）
   groupName: row.region_name || '', // 新群組名稱已含早／晚班（北早、北一晚…），不再接班別
+  // 全部所屬群組：主任、副理可多個，其他職位只有一個。沒有 user_regions 資料時退回主要群組
+  groupIds: row.regions?.length ? row.regions.map((r) => r.id) : (row.region_id ? [String(row.region_id)] : []),
+  groupNames: row.regions?.length ? row.regions.map((r) => r.name) : (row.region_name ? [row.region_name] : []),
   area: row.region_name || '',
   shift: row.shift_name || '',
   groupColor: row.color || '',
@@ -60,8 +69,14 @@ export const LEADER_VISIBLE_POSITIONS = ['STAFF', 'CONTRACT_STAFF', 'LEADER'];
 export const buildEmployeeFilter = (filters, scope, excludeNo = null, onlyPositions = null) => {
   const values = [];
   const where = ['u.is_active'];
-  const sc = scopeCondition(scope, 'rg.name', values);
-  if (sc) where.push(sc);
+  // 範圍：主要群組在範圍內，或任一所屬群組在範圍內（主任、副理可有多個群組）
+  if (!scope.all) {
+    if (scope.regionNames.length === 0) where.push('FALSE');
+    else {
+      values.push(scope.regionNames);
+      where.push(`(rg.name = ANY($${values.length}::text[]) OR ${EXISTS_REGION_NAMES(`$${values.length}`)})`);
+    }
+  }
   const add = (sql, v) => { values.push(v); where.push(sql.replace('?', `$${values.length}`)); };
   if (filters.keyword) {
     values.push(`%${likeEscape(filters.keyword)}%`);
@@ -70,8 +85,14 @@ export const buildEmployeeFilter = (filters, scope, excludeNo = null, onlyPositi
   }
   if (excludeNo) add('u.employee_no <> ?', excludeNo);
   if (onlyPositions) add('p.code = ANY(?::text[])', onlyPositions);
-  if (filters.groupId) add('rg.id = ?::bigint', parseId(filters.groupId));
-  if (filters.area) add('rg.name = ?', filters.area);
+  if (filters.groupId) {
+    values.push(parseId(filters.groupId));
+    where.push(`(rg.id = $${values.length}::bigint OR EXISTS (SELECT 1 FROM user_regions ur WHERE ur.user_id = u.id AND ur.region_id = $${values.length}::bigint))`);
+  }
+  if (filters.area) {
+    values.push(filters.area);
+    where.push(`(rg.name = $${values.length} OR ${EXISTS_REGION_NAMES(`ARRAY[$${values.length}]::text[]`)})`);
+  }
   if (filters.shift) add('sh.name = ?', filters.shift);
   if (filters.position) add('p.code = ?', filters.position);
   if (filters.license) {

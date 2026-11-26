@@ -90,3 +90,32 @@ test('修改客戶：可以改備用窗口、整組清空會刪除、沒帶欄�
   const slots = await pool.query('SELECT slot FROM customer_contacts WHERE customer_id = $1::bigint', [c.id]);
   assert.deepEqual(slots.rows.map((r) => r.slot), [1]); // 主要聯絡人還在
 });
+
+test('通知信箱：整段貼上會整理好存起來；沒帶不動；空字串清空；格式錯誤與超過 50 個被擋', async (t) => {
+  const base = start(t);
+  const admin = await login(base, 'admin', 'admin123');
+  const created = await call(base, 'POST', '/customers', admin, BODY('7', { notifyEmails: 'A@x.com\r\nb@x.com;a@x.com' }));
+  assert.equal(created.status, 200);
+  const c = (await created.json()).data;
+  assert.deepEqual(c.notifyEmails, ['a@x.com', 'b@x.com']);
+
+  const untouched = (await (await call(base, 'PATCH', `/customers/${c.id}`, admin, { remarks: '只改備註' })).json()).data;
+  assert.deepEqual(untouched.notifyEmails, ['a@x.com', 'b@x.com']);
+
+  assert.equal((await call(base, 'PATCH', `/customers/${c.id}`, admin, { notifyEmails: ['ok@x.com', 'bad'] })).status, 422);
+  const many = Array.from({ length: 51 }, (_, i) => `n${i}@x.com`);
+  assert.equal((await call(base, 'PATCH', `/customers/${c.id}`, admin, { notifyEmails: many })).status, 422);
+
+  const cleared = (await (await call(base, 'PATCH', `/customers/${c.id}`, admin, { notifyEmails: '' })).json()).data;
+  assert.deepEqual(cleared.notifyEmails, []);
+});
+
+test('備用窗口只能有一位', async (t) => {
+  const base = start(t);
+  const admin = await login(base, 'admin', 'admin123');
+  const two = [
+    { name: '李小華', phone: '0922-111-222', email: 'lee@example.com' },
+    { name: '張三', phone: '02-2222-3333', email: 'zhang@example.com' },
+  ];
+  assert.equal((await call(base, 'POST', '/customers', admin, BODY('8', { backups: two }))).status, 422);
+});

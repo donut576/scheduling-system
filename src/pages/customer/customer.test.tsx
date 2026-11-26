@@ -107,7 +107,7 @@ const customers: Customer[] = [
     address: '台北市信義路 1 號',
     contactName: '王小明',
     contactPhone: '0900000000',
-    requiredLicenses: ['PEST_CONTROL'],
+    requiredLicenses: ['SAFETY_6HR'],
     remarks: '備註A',
   },
   {
@@ -283,7 +283,7 @@ describe('CustomerPage', () => {
       });
     });
 
-    it('submits backup contact when all three fields are filled', async () => {
+    it('submits the mobile number typed under the phone field', async () => {
       const user = userEvent.setup();
       render(<CustomerPage />);
       await user.click(screen.getByText('新增客戶'));
@@ -291,39 +291,179 @@ describe('CustomerPage', () => {
       await user.type(screen.getByLabelText('分店名稱'), '分店C');
       await user.type(screen.getByLabelText('地址'), '台南市');
       await user.type(screen.getByLabelText('聯絡窗口'), '林小美');
-      await user.type(screen.getByLabelText('電話'), '0922222222');
+      await user.type(screen.getByLabelText('電話'), '0222222222');
+      await user.type(screen.getByLabelText('手機'), '0922222222');
       await user.type(screen.getByLabelText('聯絡信箱'), 'lin@example.com');
-      await user.type(screen.getByLabelText('備用窗口姓名'), '李小華');
-      await user.type(screen.getByLabelText('備用窗口電話'), '0933333333');
-      await user.type(screen.getByLabelText('備用窗口信箱'), 'lee@example.com');
+      await user.click(within(screen.getByRole('dialog')).getByText('OK'));
+      await waitFor(() => {
+        expect(mockCreateMutateAsync).toHaveBeenCalledWith(
+          expect.objectContaining({ contactPhone: '0222222222', contactMobile: '0922222222' }),
+        );
+      });
+    });
+
+    it('offers the four license restriction options (multi-select)', async () => {
+      const user = userEvent.setup();
+      render(<CustomerPage />);
+      await user.click(screen.getByText('新增客戶'));
+      await user.click(screen.getByLabelText('證照限制'));
+      for (const label of ['無', '需專技', '需一般安全衛生6小時', '其他']) {
+        expect((await screen.findAllByTitle(label)).length).toBeGreaterThanOrEqual(1);
+      }
+      expect(screen.queryByTitle('需施藥')).not.toBeInTheDocument();
+    });
+
+    const fillRequired = async (user: ReturnType<typeof userEvent.setup>) => {
+      await user.type(screen.getByLabelText('集團／公司名稱'), '集團C');
+      await user.type(screen.getByLabelText('分店名稱'), '分店C');
+      await user.type(screen.getByLabelText('地址'), '台南市');
+      await user.type(screen.getByLabelText('聯絡窗口'), '林小美');
+      await user.type(screen.getByLabelText('電話'), '0222222222');
+      await user.type(screen.getByLabelText('聯絡信箱'), 'lin@example.com');
+    };
+    const pickRestriction = async (user: ReturnType<typeof userEvent.setup>, label: string) => {
+      await user.click(screen.getByLabelText('證照限制'));
+      await user.click((await screen.findAllByTitle(label))[0]!);
+    };
+
+    it('does not ask for city and district, and shows the area worked out from the address', async () => {
+      const user = userEvent.setup();
+      render(<CustomerPage />);
+      await user.click(screen.getByText('新增客戶'));
+      expect(screen.queryByLabelText('縣市')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('行政區')).not.toBeInTheDocument();
+      await user.type(screen.getByLabelText('地址'), '臺北市士林區中山北路一段1號');
+      expect(await screen.findByText(/所屬群組/)).toBeInTheDocument();
+      expect(screen.getByText('北早')).toBeInTheDocument();
+    });
+
+    it('sends the address without city and district', async () => {
+      const user = userEvent.setup();
+      render(<CustomerPage />);
+      await user.click(screen.getByText('新增客戶'));
+      await fillRequired(user);
+      await user.click(within(screen.getByRole('dialog')).getByText('OK'));
+      await waitFor(() => {
+        expect(mockCreateMutateAsync).toHaveBeenCalledTimes(1);
+      });
+      const sent = mockCreateMutateAsync.mock.calls[0]![0] as Record<string, unknown>;
+      expect(sent).not.toHaveProperty('city');
+      expect(sent).not.toHaveProperty('district');
+    });
+
+    it('allows picking several license restrictions', async () => {
+      const user = userEvent.setup();
+      render(<CustomerPage />);
+      await user.click(screen.getByText('新增客戶'));
+      await fillRequired(user);
+      await pickRestriction(user, '需專技');
+      await pickRestriction(user, '需一般安全衛生6小時');
       await user.click(within(screen.getByRole('dialog')).getByText('OK'));
       await waitFor(() => {
         expect(mockCreateMutateAsync).toHaveBeenCalledWith(
           expect.objectContaining({
-            backupName: '李小華',
-            backupPhone: '0933333333',
-            backupEmail: 'lee@example.com',
+            licenseRestrictions: ['PROFESSIONAL', 'SAFETY_6HR'],
+            requiredLicenses: ['PROFESSIONAL', 'SAFETY_6HR'],
           }),
         );
       });
     });
 
-    it('blocks submit when backup contact is only partly filled', async () => {
+    it('clears the other license restrictions when 無 is picked', async () => {
       const user = userEvent.setup();
       render(<CustomerPage />);
       await user.click(screen.getByText('新增客戶'));
-      await user.type(screen.getByLabelText('集團／公司名稱'), '集團C');
-      await user.type(screen.getByLabelText('分店名稱'), '分店C');
-      await user.type(screen.getByLabelText('地址'), '台南市');
-      await user.type(screen.getByLabelText('聯絡窗口'), '林小美');
-      await user.type(screen.getByLabelText('電話'), '0922222222');
-      await user.type(screen.getByLabelText('聯絡信箱'), 'lin@example.com');
+      await fillRequired(user);
+      await pickRestriction(user, '需專技');
+      await pickRestriction(user, '無');
+      await user.click(within(screen.getByRole('dialog')).getByText('OK'));
+      await waitFor(() => {
+        expect(mockCreateMutateAsync).toHaveBeenCalledWith(
+          expect.objectContaining({ licenseRestrictions: [], requiredLicenses: [] }),
+        );
+      });
+    });
+
+    it('has a single backup contact with name, phone/mobile and email', async () => {
+      const user = userEvent.setup();
+      render(<CustomerPage />);
+      await user.click(screen.getByText('新增客戶'));
+      await fillRequired(user);
+      expect(screen.queryByText('新增備用窗口')).not.toBeInTheDocument();
+      await user.type(screen.getByLabelText('備用窗口姓名'), '李小華');
+      await user.type(screen.getByLabelText('備用窗口電話／手機'), '0933333333');
+      await user.type(screen.getByLabelText('備用窗口信箱'), 'lee@example.com');
+      await user.click(within(screen.getByRole('dialog')).getByText('OK'));
+      await waitFor(() => {
+        expect(mockCreateMutateAsync).toHaveBeenCalledWith(
+          expect.objectContaining({
+            backups: [{ name: '李小華', phone: '0933333333', email: 'lee@example.com' }],
+          }),
+        );
+      });
+    });
+
+    it('leaves the backup contact out when it is blank', async () => {
+      const user = userEvent.setup();
+      render(<CustomerPage />);
+      await user.click(screen.getByText('新增客戶'));
+      await fillRequired(user);
+      await user.click(within(screen.getByRole('dialog')).getByText('OK'));
+      await waitFor(() => {
+        expect(mockCreateMutateAsync).toHaveBeenCalledWith(
+          expect.objectContaining({ backups: [], notifyEmails: [] }),
+        );
+      });
+    });
+
+    it('blocks submit when the backup contact is only partly filled', async () => {
+      const user = userEvent.setup();
+      render(<CustomerPage />);
+      await user.click(screen.getByText('新增客戶'));
+      await fillRequired(user);
       await user.type(screen.getByLabelText('備用窗口姓名'), '李小華');
       await user.click(within(screen.getByRole('dialog')).getByText('OK'));
       await waitFor(() => {
-        expect(screen.getByText('請輸入備用窗口電話')).toBeInTheDocument();
+        expect(screen.getByText('請輸入備用窗口電話或手機')).toBeInTheDocument();
       });
       expect(mockCreateMutateAsync).not.toHaveBeenCalled();
+    });
+
+    it('turns pasted notification emails into a clean list when saving', async () => {
+      const user = userEvent.setup();
+      render(<CustomerPage />);
+      await user.click(screen.getByText('新增客戶'));
+      await fillRequired(user);
+      await user.click(screen.getByLabelText('通知信箱'));
+      await user.paste('A@x.com\nb@x.com\na@X.com');
+      expect(await screen.findByText(/共 2 個有效信箱，重複 1 個已自動略過/)).toBeInTheDocument();
+      await user.click(within(screen.getByRole('dialog')).getByText('OK'));
+      await waitFor(() => {
+        expect(mockCreateMutateAsync).toHaveBeenCalledWith(
+          expect.objectContaining({ notifyEmails: ['a@x.com', 'b@x.com'] }),
+        );
+      });
+    });
+
+    it('lists only the wrong emails, lets you remove them, and blocks saving until fixed', async () => {
+      const user = userEvent.setup();
+      render(<CustomerPage />);
+      await user.click(screen.getByText('新增客戶'));
+      await fillRequired(user);
+      await user.click(screen.getByLabelText('通知信箱'));
+      await user.paste('ok@x.com\nnot-an-email\nfine@x.com');
+      expect(await screen.findByText(/第 2 筆：not-an-email/)).toBeInTheDocument();
+      expect(screen.queryByText(/ok@x.com\u3000格式不正確/)).not.toBeInTheDocument();
+      await user.click(within(screen.getByRole('dialog')).getByText('OK'));
+      await waitFor(() => {
+        expect(screen.getAllByText(/個信箱格式不正確/).length).toBeGreaterThanOrEqual(1);
+      });
+      expect(mockCreateMutateAsync).not.toHaveBeenCalled();
+      await user.click(screen.getByText('移除'));
+      await waitFor(() => {
+        expect(screen.queryByText(/第 2 筆/)).not.toBeInTheDocument();
+      });
+      expect(await screen.findByText(/共 2 個有效信箱，格式都正確/)).toBeInTheDocument();
     });
   });
 

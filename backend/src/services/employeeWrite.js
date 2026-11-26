@@ -6,10 +6,12 @@ import { getEmployee } from './employees.js';
 
 const fail = (msg, details = null) => new AppError(422, ERROR_CODES.VALIDATION_ERROR, `資料驗證失敗：${msg}`, details);
 
-const POSITIONS = ['STAFF', 'CONTRACT_STAFF', 'LEADER', 'MANAGER', 'ADMIN_STAFF'];
+const POSITIONS = ['STAFF', 'CONTRACT_STAFF', 'LEADER', 'MANAGER', 'ADMIN_STAFF', 'OTHER'];
+// 只有主任、副理可以同時屬於多個群組
+const MULTI_REGION_POSITIONS = ['LEADER', 'MANAGER'];
 const LEAVE_TYPES = ['REGULAR_LEAVE', 'ANNUAL_LEAVE', 'OTHER_LEAVE'];
 // 職位決定登入角色（權限）。只有管理員可以改職位，避免低權限者幫自己或別人升權。
-const ROLE_OF_POSITION = { STAFF: 'EMPLOYEE', CONTRACT_STAFF: 'EMPLOYEE', LEADER: 'LEADER', MANAGER: 'MANAGER', ADMIN_STAFF: 'ADMIN' };
+const ROLE_OF_POSITION = { STAFF: 'EMPLOYEE', CONTRACT_STAFF: 'EMPLOYEE', LEADER: 'LEADER', MANAGER: 'MANAGER', ADMIN_STAFF: 'ADMIN', OTHER: 'EMPLOYEE' };
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // 前端 EmployeeFormData 的欄位；多餘的欄位（area、groupName 等）會被丟掉
@@ -20,6 +22,7 @@ export const EMPLOYEE_SCHEMA = {
   employeeNo: { type: 'string', max: 30 },
   position: { type: 'enum', values: POSITIONS },
   groupId: { type: 'string', max: 40 },
+  groupIds: { type: 'array', max: 20, of: { type: 'string', max: 40 } },
   shift: { type: 'string', max: 20 },
   leaveType: { type: 'enum', values: LEAVE_TYPES },
   designatedLeaves: { type: 'array', max: 400, of: { type: 'date' } },
@@ -110,15 +113,31 @@ const lookupId = async (q, table, col, value, field, label) => {
   return r.rows[0].id;
 };
 
-// 群組：前端目前可能送 '台北-早班' 這類假資料格式，只有純數字 id 才處理，其他一律忽略
-const resolveRegion = async (q, scope, groupId) => {
-  if (groupId === undefined || !/^[1-9]\d{0,17}$/.test(groupId)) return undefined;
-  const r = await q('SELECT id, name FROM regions WHERE id = $1::bigint', [groupId]);
-  if (r.rows.length === 0) throw fail('groupId 找不到此群組', [{ field: 'groupId', message: '找不到此群組' }]);
-  if (!scope.all && !scope.regionNames.includes(r.rows[0].name)) {
+// 群組：前端目前可能送 '台北-早班' 這類假資料格式，只有純數字 id 才處理，其他一律忽略。
+// groupIds（多個）優先，沒有才看 groupId（單一）。回傳 undefined（沒帶群組，不動）或群組 id 清單（第一個是主要群組）。
+// 只有主任、副理可以選多個群組；position 是這次要寫入的職位（更新時沒改職位就是原本的職位）。
+const resolveRegions = async (q, scope, b, position) => {
+  const isId = (x) => /^[1-9]\d{0,17}$/.test(x);
+  const raw = b.groupIds !== undefined ? b.groupIds : (b.groupId !== undefined ? [b.groupId] : undefined);
+  if (raw === undefined) return undefined;
+  const ids = [...new Set(raw.filter(isId))];
+  if (ids.length === 0) return undefined;
+  if (ids.length > 1 && !MULTI_REGION_POSITIONS.includes(position)) {
+    throw fail('只有主任、副理可以選擇多個群組', [{ field: 'groupIds', message: '此職位只能選一個群組' }]);
+  }
+  const r = await q('SELECT id, name FROM regions WHERE id = ANY($1::bigint[])', [ids]);
+  if (r.rows.length !== ids.length) throw fail('groupId 找不到此群組', [{ field: 'groupIds', message: '找不到此群組' }]);
+  if (!scope.all && r.rows.some((x) => !scope.regionNames.includes(x.name))) {
     throw new AppError(403, ERROR_CODES.FORBIDDEN, '此群組不在你的轄區範圍內');
   }
-  return r.rows[0].id;
+  return ids;
+};
+
+// 寫入員工所屬群組：users.region_id 存第一個（主要群組），user_regions 存全部
+const saveRegions = async (q, userId, regionIds) => {
+  await q('UPDATE users SET region_id = $1::bigint WHERE id = $2::bigint', [regionIds[0], userId]);
+  await q('DELETE FROM user_regions WHERE user_id = $1::bigint', [userId]);
+  await q('INSERT INTO user_regions (user_id, region_id) SELECT $1::bigint, x FROM unnest($2::bigint[]) AS x', [userId, regionIds]);
 };
 
 // 只送證照代碼（沒有日期）時：已經持有的證照保留原本的生效日、到期日，只增減證照，不會把期限清掉
@@ -194,12 +213,13 @@ export const createEmployee = async (user, raw) => {
       await ensureUnique(q, b);
       const roleId = await lookupId(q, 'roles', 'code', ROLE_OF_POSITION[b.position], 'position', '角色');
       const positionId = await lookupId(q, 'positions', 'code', b.position, 'position', '職位');
-      const regionId = (await resolveRegion(q, scope, b.groupId)) ?? null;
+      const regionIds = await resolveRegions(q, scope, b, b.position);
       const shiftId = b.shift ? await lookupId(q, 'shifts', 'name', b.shift, 'shift', '班別') : null;
       const r = await q(`INSERT INTO users (employee_no, name, phone, email, role_id, position_id, region_id, shift_id)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-      [b.employeeNo, b.name, b.phone, b.email, roleId, positionId, regionId, shiftId]);
+      [b.employeeNo, b.name, b.phone, b.email, roleId, positionId, regionIds?.[0] ?? null, shiftId]);
       const userId = r.rows[0].id;
+      if (regionIds) await saveRegions(q, userId, regionIds);
       await saveLicenses(q, userId, b);
       if (b.designatedLeaves) await replaceLeaves(q, userId, b.designatedLeaves, b.leaveType);
       return userId;
@@ -244,12 +264,16 @@ export const updateEmployee = async (user, rawId, raw) => {
         set('position_id', await lookupId(q, 'positions', 'code', b.position, 'position', '職位'));
         set('role_id', await lookupId(q, 'roles', 'code', ROLE_OF_POSITION[b.position], 'position', '角色'));
       }
-      const regionId = await resolveRegion(q, scope, b.groupId);
-      if (regionId !== undefined) set('region_id', regionId);
+      const regionIds = await resolveRegions(q, scope, b, b.position || old.position);
       if (b.shift) set('shift_id', await lookupId(q, 'shifts', 'name', b.shift, 'shift', '班別'));
       if (sets.length) {
         vals.push(targetId);
         await q(`UPDATE users SET ${sets.join(', ')}, updated_at = now() WHERE id = $${vals.length}::bigint`, vals);
+      }
+      if (regionIds) await saveRegions(q, targetId, regionIds);
+      else if (b.position && b.position !== old.position && !MULTI_REGION_POSITIONS.includes(b.position)) {
+        // 改成只能有一個群組的職位：多出來的群組收掉，只留主要群組
+        await q('DELETE FROM user_regions WHERE user_id = $1::bigint AND region_id <> (SELECT region_id FROM users WHERE id = $1::bigint)', [targetId]);
       }
       await saveLicenses(q, targetId, b);
       if (b.designatedLeaves) await replaceLeaves(q, targetId, b.designatedLeaves, b.leaveType);

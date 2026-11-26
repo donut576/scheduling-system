@@ -23,8 +23,11 @@ export interface Employee {
   email?: string;
   employeeNo: string;
   position: PositionType;
-  groupId: string;
+  groupId: string; // 主要組別（第一個）
   groupName: string;
+  /** 全部所屬組別：主任、副理可多個，其他職位只有一個 */
+  groupIds?: string[];
+  groupNames?: string[];
   area: string;
   shift: string;
   groupColor: string;
@@ -36,7 +39,8 @@ export interface Employee {
 }
 
 /** 員工職位類型 */
-export type PositionType = 'STAFF' | 'CONTRACT_STAFF' | 'LEADER' | 'MANAGER' | 'ADMIN_STAFF';
+export type PositionType =
+  'STAFF' | 'CONTRACT_STAFF' | 'LEADER' | 'MANAGER' | 'ADMIN_STAFF' | 'OTHER';
 
 /** 員工持有的一張證照與有效期間（日期為 YYYY-MM-DD，null 代表沒有限制） */
 export interface LicenseDetail {

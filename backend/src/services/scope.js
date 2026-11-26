@@ -1,9 +1,16 @@
 import { query } from '../db.js';
 import { resolveTaskScope } from './taskScope.js';
 
+// 員工所屬的群組名稱清單（user_regions；沒有資料時退回 users.region_id），沒有群組回傳 null
 const regionOfUser = async (employeeNo) => {
-  const r = await query('SELECT rg.name FROM users u JOIN regions rg ON rg.id = u.region_id WHERE u.employee_no = $1', [employeeNo]);
-  return r.rows[0]?.name ?? null;
+  const r = await query(`SELECT array_remove(array_agg(DISTINCT n.name), NULL) AS names FROM users u
+    LEFT JOIN LATERAL (
+      SELECT rg.name FROM user_regions ur JOIN regions rg ON rg.id = ur.region_id WHERE ur.user_id = u.id
+      UNION SELECT rg.name FROM regions rg WHERE rg.id = u.region_id
+    ) n ON TRUE
+    WHERE u.employee_no = $1 GROUP BY u.id`, [employeeNo]);
+  const names = r.rows[0]?.names ?? [];
+  return names.length ? names : null;
 };
 
 // 登入者可看到的轄區範圍（任務、客戶、員工共用同一套規則）

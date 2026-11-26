@@ -3,7 +3,7 @@ import { hasPermission } from '../middleware/permission.js';
 import { evaluateAlerts } from './alertRules.js';
 
 // 客戶的證照限制 → 要求的證照代碼（與客戶 API 的 requiredLicenses 同一套對應）
-const REQUIRED_BY_RESTRICTION = { PEST_CONTROL: ['PEST_CONTROL'], PROFESSIONAL: ['PROFESSIONAL'] };
+const REQUIRED_BY_RESTRICTION = { PROFESSIONAL: ['PROFESSIONAL'], SAFETY_6HR: ['SAFETY_6HR'] };
 
 export const OVERRIDE_PERMISSION = 'task:override_alert';
 // 有這個權限（目前是經理＝副總、管理員）的人自己就能放行違規；其他人只能送出核准申請
@@ -54,8 +54,8 @@ export const loadAlertContext = async (q, state) => {
 };
 
 const requiredLicensesOf = async (q, customerId) => {
-  const r = await q('SELECT license_restriction FROM customers WHERE id = $1::bigint', [customerId]);
-  return REQUIRED_BY_RESTRICTION[r.rows[0]?.license_restriction] || [];
+  const r = await q('SELECT license_restrictions FROM customers WHERE id = $1::bigint', [customerId]);
+  return (r.rows[0]?.license_restrictions ?? []).flatMap((x) => REQUIRED_BY_RESTRICTION[x] || []);
 };
 
 // state：{ taskId?, customerId, date, timeMode, startTime, endTime, headcount, assigneeIds }（id 都是字串）

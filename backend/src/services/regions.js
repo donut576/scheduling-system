@@ -49,3 +49,24 @@ export const regionsOfArea = async (q, city, district) => {
   const d = tree.find((c) => c.city === city)?.districts.find((x) => x.district === district);
   return d ? d.regions : [];
 };
+
+// 從地址文字找出縣市與行政區（只認 region_areas 規則內的縣市、行政區）。純函式，方便測試。
+// 縣市要在地址開頭（可有郵遞區號、「臺」「台」通用、可有空白）；行政區緊接在縣市後面。找不到回傳 null。
+const normalizeAddress = (s) => String(s ?? '').replace(/臺/g, '台').replace(/[\s\u3000]/g, '').replace(/^\d{3,6}/, '');
+export const parseAddressArea = (address, tree) => {
+  const text = normalizeAddress(address);
+  if (!text) return null;
+  for (const c of tree) {
+    const cityName = normalizeAddress(c.city);
+    if (!cityName || !text.startsWith(cityName)) continue;
+    const rest = text.slice(cityName.length);
+    // 行政區名稱較長的優先，避免短名稱先被吃掉
+    const hit = [...c.districts]
+      .sort((a, b) => b.district.length - a.district.length)
+      .find((d) => rest.startsWith(normalizeAddress(d.district)));
+    if (hit) return { city: c.city, district: hit.district };
+  }
+  return null;
+};
+
+export const getAreaTree = async (q) => buildAreaTree((await q(AREA_SQL)).rows);

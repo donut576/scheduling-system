@@ -294,6 +294,60 @@ describe('EmployeePage', () => {
         );
       });
     });
+
+    it('offers 其他人員 as a position', async () => {
+      const user = userEvent.setup();
+      render(<EmployeePage />);
+
+      await user.click(screen.getByText('新增員工'));
+      const modal = screen.getByRole('dialog');
+      await user.click(within(modal).getAllByRole('combobox')[0]!);
+
+      expect(await screen.findByTitle('其他人員')).toBeInTheDocument();
+    });
+
+    it('lets a 主任 pick several groups and sends them all', async () => {
+      const user = userEvent.setup();
+      render(<EmployeePage />);
+
+      await user.click(screen.getByText('新增員工'));
+      await user.type(screen.getByLabelText('姓名'), '周主任');
+      await user.type(screen.getByLabelText('電話'), '0944444444');
+      await user.type(screen.getByPlaceholderText('請輸入信箱'), 'leader@example.com');
+      await user.type(screen.getByLabelText('員工編號'), 'L100');
+
+      const modal = screen.getByRole('dialog');
+      await user.click(within(modal).getAllByRole('combobox')[0]!);
+      await user.click(await screen.findByTitle('主任'));
+
+      expect(
+        await screen.findByText('職位為主任、副理時，可同時屬於多個組別。'),
+      ).toBeInTheDocument();
+      await user.click(within(modal).getAllByRole('combobox')[1]!);
+      await user.click(await screen.findByTitle('北早'));
+      await user.click(await screen.findByTitle('北一晚'));
+      await user.click(within(modal).getByText('OK'));
+
+      await waitFor(() => {
+        expect(mockCreateMutateAsync).toHaveBeenCalledWith(
+          expect.objectContaining({ position: 'LEADER', groupId: '1', groupIds: ['1', '2'] }),
+        );
+      });
+    });
+
+    it('keeps a single group for 一般員工', async () => {
+      const user = userEvent.setup();
+      render(<EmployeePage />);
+
+      await user.click(screen.getByText('新增員工'));
+      const modal = screen.getByRole('dialog');
+      await user.click(within(modal).getAllByRole('combobox')[0]!);
+      await user.click(await screen.findByTitle('一般員工'));
+
+      expect(
+        screen.queryByText('職位為主任、副理時，可同時屬於多個組別。'),
+      ).not.toBeInTheDocument();
+    });
   });
 
   describe('證照類型多選介面 - Requirement 11.3', () => {
