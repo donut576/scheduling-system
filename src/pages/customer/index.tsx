@@ -208,7 +208,7 @@ function renderCustomerCard(
           {notifyCount > 0 && (
             <div>
               {t('customer.notifyEmails')}：
-              {t('customer.notifyEmailsCount', { count: notifyCount })}
+              {t('customer.notifyEmailsCount').replace('{{count}}', String(notifyCount))}
             </div>
           )}
 

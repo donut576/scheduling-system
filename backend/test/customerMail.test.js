@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildCustomerRecipients, customerDisplayName } from '../src/services/customerMail.js';
-import { sendMail, sentMails } from '../src/services/mailer.js';
+
+// 測試不能真的寄信（即使 .env 設定了 SMTP）：信件改記在 mailer 的 sentMails
+process.env.SMTP_HOST = '';
+const { buildCustomerRecipients, customerDisplayName } = await import('../src/services/customerMail.js');
+const { sendMail, sentMails } = await import('../src/services/mailer.js');
 
 const C = {
   groupName: '全家便利商店股份有限公司', branchName: '基隆海洋門市',

@@ -265,7 +265,7 @@ describe('CustomerPage', () => {
       await user.type(screen.getByLabelText('地址'), '台南市');
       await user.type(screen.getByLabelText('聯絡窗口'), '林小美');
       await user.type(screen.getByLabelText('電話'), '0922222222');
-      await user.type(screen.getByLabelText('聯絡信箱'), 'lin@example.com');
+      await user.type(screen.getByLabelText('信箱'), 'lin@example.com');
       const modal = screen.getByRole('dialog');
       await user.click(within(modal).getByText('OK'));
 
@@ -293,7 +293,7 @@ describe('CustomerPage', () => {
       await user.type(screen.getByLabelText('聯絡窗口'), '林小美');
       await user.type(screen.getByLabelText('電話'), '0222222222');
       await user.type(screen.getByLabelText('手機'), '0922222222');
-      await user.type(screen.getByLabelText('聯絡信箱'), 'lin@example.com');
+      await user.type(screen.getByLabelText('信箱'), 'lin@example.com');
       await user.click(within(screen.getByRole('dialog')).getByText('OK'));
       await waitFor(() => {
         expect(mockCreateMutateAsync).toHaveBeenCalledWith(
@@ -319,7 +319,7 @@ describe('CustomerPage', () => {
       await user.type(screen.getByLabelText('地址'), '台南市');
       await user.type(screen.getByLabelText('聯絡窗口'), '林小美');
       await user.type(screen.getByLabelText('電話'), '0222222222');
-      await user.type(screen.getByLabelText('聯絡信箱'), 'lin@example.com');
+      await user.type(screen.getByLabelText('信箱'), 'lin@example.com');
     };
     const pickRestriction = async (user: ReturnType<typeof userEvent.setup>, label: string) => {
       await user.click(screen.getByLabelText('證照限制'));

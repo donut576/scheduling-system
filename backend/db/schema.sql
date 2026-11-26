@@ -304,6 +304,7 @@ CREATE TABLE email_outbox (       -- 「寄信」：實際寄出的信件佇列�
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   notification_id bigint REFERENCES notifications(id),
   to_email text NOT NULL,
+  cc_email text,                  -- 副本（Cc）收件人，逗號分隔；客戶信放通知信箱
   subject text NOT NULL,
   body text NOT NULL,
   status text NOT NULL DEFAULT 'QUEUED' CHECK (status IN ('QUEUED','SENDING','SENT','FAILED')),
