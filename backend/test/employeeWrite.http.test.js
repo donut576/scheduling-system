@@ -174,7 +174,9 @@ test('證照期限：一般員工不能改自己的證照，副理可以', async
   const base = start(t);
   const admin = await login(base, 'admin', 'admin123');
   const manager = await login(base, 'manager', 'manager123');
-  const emp = (await (await call(base, 'POST', '/employees', admin, BODY('13', { licenses: undefined, licenseDetails: [{ code: 'FIRE_ANT' }] }))).json()).data;
+  // 副理只能改自己管的大區內的員工，所以這位要有組別
+  const groupId = String((await pool.query('SELECT id FROM regions WHERE is_active ORDER BY id LIMIT 1')).rows[0].id);
+  const emp = (await (await call(base, 'POST', '/employees', admin, BODY('13', { groupId, licenses: undefined, licenseDetails: [{ code: 'FIRE_ANT' }] }))).json()).data;
 
   const byManager = await call(base, 'PATCH', `/employees/${emp.id}`, manager, { licenseDetails: [{ code: 'PEST_CONTROL', expiresOn: '2031-01-01' }] });
   assert.equal(byManager.status, 200);

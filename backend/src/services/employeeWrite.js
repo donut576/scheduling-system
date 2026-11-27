@@ -1,7 +1,7 @@
 import { withTransaction } from '../db.js';
 import { validate, parseId } from '../utils/validate.js';
 import { AppError, ERROR_CODES } from '../utils/response.js';
-import { getScope } from './scope.js';
+import { getDataScope } from './scope.js';
 import { getEmployee } from './employees.js';
 import { LEAVE_TYPES, normalizeLeavePeriods, periodsFromDates } from './leaves.js';
 
@@ -128,7 +128,7 @@ const resolveRegions = async (q, scope, b, position) => {
   if (ids.length > 1 && !MULTI_REGION_POSITIONS.includes(position)) {
     throw fail('只有主任、副理可以選擇多個群組', [{ field: 'groupIds', message: '此職位只能選一個群組' }]);
   }
-  const r = await q('SELECT id, name FROM regions WHERE id = ANY($1::bigint[])', [ids]);
+  const r = await q('SELECT id, name FROM regions WHERE is_active AND id = ANY($1::bigint[])', [ids]);
   if (r.rows.length !== ids.length) throw fail('groupId 找不到此群組', [{ field: 'groupIds', message: '找不到此群組' }]);
   if (!scope.all && r.rows.some((x) => !scope.regionNames.includes(x.name))) {
     throw new AppError(403, ERROR_CODES.FORBIDDEN, '此群組不在你的轄區範圍內');
@@ -199,7 +199,7 @@ const reload = (id) => getEmployee({ role: 'ADMIN' }, id);
 
 export const createEmployee = async (user, raw) => {
   const b = validateBody(raw, { partial: false });
-  const scope = await getScope(user);
+  const scope = await getDataScope(user);
   try {
     const id = await withTransaction(async (q) => {
       await ensureUnique(q, b);
@@ -225,7 +225,7 @@ export const createEmployee = async (user, raw) => {
 export const updateEmployee = async (user, rawId, raw) => {
   const targetId = parseId(rawId);
   let b = validateBody(raw, { partial: true });
-  const scope = await getScope(user);
+  const scope = await getDataScope(user);
   try {
     const id = await withTransaction(async (q) => {
       const found = await q(`SELECT u.id, u.employee_no, p.code AS position, rg.name AS region_name

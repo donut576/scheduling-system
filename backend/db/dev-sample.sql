@@ -8,6 +8,7 @@ INSERT INTO users (employee_no, name, phone, email, role_id, position_id, region
   ('ADMIN01','系統管理員','0900-000-000','admin01@example.com',(SELECT id FROM roles WHERE code='ADMIN'),(SELECT id FROM positions WHERE code='ADMIN_STAFF'),NULL,NULL,false),
   ('LDR01','Demo 台北主任','0912-345-678','ldr01@example.com',(SELECT id FROM roles WHERE code='LEADER'),(SELECT id FROM positions WHERE code='LEADER'),(SELECT id FROM regions WHERE name='北早'),(SELECT id FROM shifts WHERE name='早班'),false),
   ('STAFF01','Demo 員工','0988776655','staff01@example.com',(SELECT id FROM roles WHERE code='EMPLOYEE'),(SELECT id FROM positions WHERE code='STAFF'),(SELECT id FROM regions WHERE name='北早'),(SELECT id FROM shifts WHERE name='早班'),false),
+  ('MGR01','Demo 副理','0900-000-001','mgr01@example.com',(SELECT id FROM roles WHERE code='MANAGER'),(SELECT id FROM positions WHERE code='MANAGER'),NULL,NULL,false),
   ('E0003','黃俊傑','0933445566','e0003@example.com',(SELECT id FROM roles WHERE code='MANAGER'),(SELECT id FROM positions WHERE code='MANAGER'),(SELECT id FROM regions WHERE name='北早'),(SELECT id FROM shifts WHERE name='早班'),false),
   ('TPM01','陳建志','0911223344','tpm01@example.com',(SELECT id FROM roles WHERE code='EMPLOYEE'),(SELECT id FROM positions WHERE code='STAFF'),(SELECT id FROM regions WHERE name='北早'),(SELECT id FROM shifts WHERE name='早班'),false),
   ('TPM02','楊雅雯','0912334455','tpm02@example.com',(SELECT id FROM roles WHERE code='EMPLOYEE'),(SELECT id FROM positions WHERE code='STAFF'),(SELECT id FROM regions WHERE name='北早'),(SELECT id FROM shifts WHERE name='早班'),false),
@@ -248,3 +249,10 @@ COMMIT;
 -- 補齊 user_regions（開發範例資料用 region_id 直接寫入 users）
 INSERT INTO user_regions (user_id, region_id) SELECT id, region_id FROM users WHERE region_id IS NOT NULL ON CONFLICT DO NOTHING;
 UPDATE customers SET notify_emails = ARRAY['kitchen.keelung@example.com','manager.keelung@example.com'] WHERE name = '基隆海洋門市';
+-- 轄區範圍：主任（可多位）與副理（管哪些大區）。開發用：每位副理管全部大區（和改版前「副理看全部」一致）
+INSERT INTO region_leaders (region_id, user_id) SELECT id, leader_id FROM regions WHERE leader_id IS NOT NULL ON CONFLICT DO NOTHING;
+INSERT INTO region_leaders (region_id, user_id)
+  SELECT ur.region_id, ur.user_id FROM user_regions ur JOIN users u ON u.id = ur.user_id JOIN positions p ON p.id = u.position_id
+  WHERE p.code = 'LEADER' ON CONFLICT DO NOTHING;
+INSERT INTO zone_managers (zone_id, user_id)
+  SELECT z.id, u.id FROM zones z, users u JOIN positions p ON p.id = u.position_id WHERE p.code = 'MANAGER' ON CONFLICT DO NOTHING;

@@ -23,8 +23,9 @@ export const disableEmployee = async (user, rawId) => {
       WHERE ta.user_id = $1::bigint AND t.status <> 'CANCELLED' AND (t.task_date IS NULL OR t.task_date >= current_date)`, [targetId]);
     if (open.rows[0].n > 0) throw blocked(`${target.name} 還有 ${open.rows[0].n} 筆未完成的任務，請先取消或改派`);
 
-    const led = await q('SELECT name FROM regions WHERE leader_id = $1::bigint ORDER BY name', [targetId]);
-    if (led.rows.length > 0) throw blocked(`${target.name} 是 ${led.rows.map((r) => r.name).join('、')} 的負責主任，請先更換組長`);
+    const led = await q(`SELECT r.name FROM region_leaders rl JOIN regions r ON r.id = rl.region_id AND r.is_active
+      WHERE rl.user_id = $1::bigint ORDER BY r.name`, [targetId]);
+    if (led.rows.length > 0) throw blocked(`${target.name} 是 ${led.rows.map((r) => r.name).join('、')} 的負責主任，請先到「轄區範圍」頁更換主任`);
 
     if (target.role === 'ADMIN') {
       const others = await q(`SELECT count(*)::int AS n FROM users u JOIN roles ro ON ro.id = u.role_id

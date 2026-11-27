@@ -2,21 +2,65 @@
 -- 命名：snake_case、複數表名；主鍵 id（bigint identity）；時間用 timestamptz；日期用 date
 
 -- ========== 1. 字典表（取代前端寫死的列舉）==========
-CREATE TABLE regions (            -- 群組（舊稱轄區）：北早、北一晚、北二晚、桃一早、桃二早、桃竹晚、中區、嘉義、南區
+CREATE TABLE zones (              -- 大區：北區、桃竹區、中區、嘉義區、南區（可由管理員新增、改名、停用）
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  name text NOT NULL UNIQUE,
-  color text,                     -- 轄區顯示顏色（班表、地圖共用）
-  leader_id bigint                -- 負責主任；刻意不加 UNIQUE，保留一位主任管多區的彈性，「一人一區」由後端檢查；稍後補 FK
+  name text NOT NULL,
+  sort_order int NOT NULL DEFAULT 0,
+  leader_scope text NOT NULL DEFAULT 'ZONE' CHECK (leader_scope IN ('ZONE','GROUP')),  -- 主任可看／改的範圍：整個大區，或只有自己的群組
+  is_active boolean NOT NULL DEFAULT true,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
 );
--- 群組與行政區的對照：一個行政區可以同時屬於多個群組（例：士林同時屬於北早、北一晚）；
--- district 為 NULL 代表整個縣市（例：台中市、基隆市）。客戶的群組由客戶的 city、district 比對這張表算出，不再手動選。
+CREATE UNIQUE INDEX uq_zones_name_active ON zones(name) WHERE is_active;
+CREATE TABLE area_zones (         -- 每個行政區屬於哪個大區（同一個行政區只能屬於一個大區）；由 region_areas 的 trigger 自動維護
+  city text NOT NULL,
+  district text NOT NULL,
+  zone_id bigint NOT NULL REFERENCES zones(id),
+  PRIMARY KEY (city, district),
+  UNIQUE (city, district, zone_id)
+);
+CREATE TABLE regions (            -- 群組（舊稱轄區）：北早、北中、北晚、桃一早、桃竹晚、中早、嘉義…（可由管理員在轄區頁新增、停用）
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  name text NOT NULL,             -- 只對啟用中的群組要求唯一（見 uq_regions_name_active）
+  color text,                     -- 轄區顯示顏色（班表、地圖共用）
+  zone_id bigint NOT NULL REFERENCES zones(id),
+  shift text NOT NULL DEFAULT '不分班' CONSTRAINT chk_regions_shift CHECK (shift IN ('早班','午班','晚班','不分班')),
+  is_active boolean NOT NULL DEFAULT true,   -- 前端「刪除群組」＝停用，資料保留（歷史任務、員工所屬仍看得到名稱）
+  updated_at timestamptz NOT NULL DEFAULT now(),  -- 樂觀鎖：兩位管理員同時編輯時，後存的會被擋下
+  leader_id bigint,               -- 已停用：舊版的單一負責主任，改用 region_leaders（多位主任）；稍後補 FK
+  CONSTRAINT uq_regions_id_zone UNIQUE (id, zone_id)   -- 給 region_areas 的複合外鍵參照
+);
+CREATE UNIQUE INDEX uq_regions_name_active ON regions(name) WHERE is_active;
+-- 群組與行政區的對照：每個行政區一列（不再有「整個縣市」NULL 列）；同一個行政區可以同時屬於同大區內的多個群組，
+-- 但不能跨大區（zone_id 由 trigger 帶入，並用複合外鍵確保與 area_zones 一致）。
+-- 客戶的群組由客戶的 city、district 比對這張表算出，不再手動選。
 CREATE TABLE region_areas (
   region_id bigint NOT NULL REFERENCES regions(id) ON DELETE CASCADE,
   city text NOT NULL,             -- 縣市，例：新北市（用「台」不用「臺」，與前端一致）
-  district text,                  -- 行政區，例：淡水區；NULL = 整個縣市
-  UNIQUE NULLS NOT DISTINCT (region_id, city, district)
+  district text NOT NULL,         -- 行政區，例：淡水區
+  zone_id bigint NOT NULL,        -- 群組所屬大區；寫入時由 trigger 填入
+  UNIQUE (region_id, city, district),
+  CONSTRAINT fk_region_areas_region_zone FOREIGN KEY (region_id, zone_id) REFERENCES regions(id, zone_id) ON UPDATE CASCADE,
+  CONSTRAINT fk_region_areas_area_zone FOREIGN KEY (city, district, zone_id) REFERENCES area_zones(city, district, zone_id)
 );
 CREATE INDEX idx_region_areas_area ON region_areas(city, district);
+CREATE FUNCTION region_areas_before_insert() RETURNS trigger AS $fn$
+BEGIN
+  SELECT zone_id INTO NEW.zone_id FROM regions WHERE id = NEW.region_id;
+  INSERT INTO area_zones (city, district, zone_id) VALUES (NEW.city, NEW.district, NEW.zone_id)
+    ON CONFLICT (city, district) DO NOTHING;   -- 已屬於別的大區時，不會覆蓋；接著外鍵會擋下這一列
+  RETURN NEW;
+END $fn$ LANGUAGE plpgsql;
+CREATE TRIGGER trg_region_areas_before_insert BEFORE INSERT ON region_areas
+  FOR EACH ROW EXECUTE FUNCTION region_areas_before_insert();
+CREATE FUNCTION region_areas_after_delete() RETURNS trigger AS $fn$
+BEGIN
+  DELETE FROM area_zones az WHERE az.city = OLD.city AND az.district = OLD.district
+    AND NOT EXISTS (SELECT 1 FROM region_areas ra WHERE ra.city = OLD.city AND ra.district = OLD.district);
+  RETURN NULL;
+END $fn$ LANGUAGE plpgsql;
+CREATE TRIGGER trg_region_areas_after_delete AFTER DELETE ON region_areas
+  FOR EACH ROW EXECUTE FUNCTION region_areas_after_delete();
 CREATE TABLE positions (          -- 職位
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   code text NOT NULL UNIQUE,      -- STAFF / CONTRACT_STAFF / LEADER(主任) / MANAGER(副理) / ADMIN_STAFF / OTHER(其他人員)
@@ -91,6 +135,39 @@ CREATE TABLE password_reset_tokens (  -- 忘記密碼寄信的重設連結（只
 );
 CREATE INDEX idx_reset_tokens_user ON password_reset_tokens(user_id, created_at DESC);
 ALTER TABLE regions ADD CONSTRAINT fk_region_leader FOREIGN KEY (leader_id) REFERENCES users(id);
+
+CREATE TABLE region_leaders (     -- 群組的主任（可多位；一位主任也可以管多個群組）
+  region_id bigint NOT NULL REFERENCES regions(id) ON DELETE CASCADE,
+  user_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (region_id, user_id)
+);
+CREATE TABLE zone_managers (      -- 大區的副理（可多位；一位副理也可以管多個大區，例如中區＋嘉義區）
+  zone_id bigint NOT NULL REFERENCES zones(id) ON DELETE CASCADE,
+  user_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  PRIMARY KEY (zone_id, user_id)
+);
+CREATE TABLE zone_peers (         -- 互看並可代排班的大區（雙向，由後端成對寫入）：北區↔桃竹區
+  zone_id bigint NOT NULL REFERENCES zones(id) ON DELETE CASCADE,
+  peer_zone_id bigint NOT NULL REFERENCES zones(id) ON DELETE CASCADE,
+  PRIMARY KEY (zone_id, peer_zone_id),
+  CHECK (zone_id <> peer_zone_id)
+);
+CREATE TABLE region_change_log (  -- 轄區變更紀錄：同一次儲存共用 batch_id，之後要還原時以整批為單位
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  batch_id uuid NOT NULL,
+  actor_id bigint REFERENCES users(id),
+  action text NOT NULL,           -- AREA_ADD / AREA_REMOVE / AREA_MOVE / GROUP_CREATE / GROUP_UPDATE / GROUP_DELETE / ZONE_CREATE / ZONE_UPDATE / ZONE_DELETE / MIGRATE_RESOLVE
+  region_id bigint,
+  region_name text,               -- 記錄當下的名稱，群組之後改名或停用也看得懂
+  zone_id bigint,
+  city text,
+  district text,
+  from_value jsonb,
+  to_value jsonb,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX idx_region_change_log_batch ON region_change_log(batch_id);
+CREATE INDEX idx_region_change_log_time ON region_change_log(created_at DESC);
 
 CREATE TABLE user_regions (       -- 員工所屬群組（多對多）：主任、副理可同時屬於多個群組；其他職位只有一個。users.region_id 存其中的主要群組（第一個）
   user_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,

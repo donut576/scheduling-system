@@ -1,7 +1,7 @@
 import { withTransaction } from '../db.js';
 import { validate, parseId } from '../utils/validate.js';
 import { AppError, ERROR_CODES } from '../utils/response.js';
-import { getScope, customerScopeCondition } from './scope.js';
+import { getDataScope, customerScopeCondition } from './scope.js';
 import { regionsOfArea, getAreaTree, parseAddressArea } from './regions.js';
 import { getCustomer } from './customers.js';
 
@@ -234,7 +234,7 @@ const reload = async (user, id) => {
 
 export const createCustomer = async (user, raw) => {
   const b = validateBody(raw, { partial: false });
-  const scope = await getScope(user);
+  const scope = await getDataScope(user);
   const id = await withTransaction(async (q) => {
     const area = await resolveArea(q, b, null);
     await checkArea(q, scope, area.city, area.district);
@@ -254,7 +254,7 @@ export const createCustomer = async (user, raw) => {
 export const updateCustomer = async (user, rawId, raw) => {
   const customerId = parseId(rawId);
   const b = validateBody(raw, { partial: true });
-  const scope = await getScope(user);
+  const scope = await getDataScope(user);
   const id = await withTransaction(async (q) => {
     const values = [customerId];
     const cond = customerScopeCondition(scope, values);
@@ -297,7 +297,7 @@ export const updateCustomer = async (user, rawId, raw) => {
 // 「刪除」＝停用：保留歷史任務，客戶從列表消失，同名分店可重新建立
 export const disableCustomer = async (user, rawId) => {
   const customerId = parseId(rawId);
-  const scope = await getScope(user);
+  const scope = await getDataScope(user);
   await withTransaction(async (q) => {
     const values = [customerId];
     const cond = customerScopeCondition(scope, values);
