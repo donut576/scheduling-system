@@ -24,7 +24,8 @@ export interface EmployeeFormData {
   employeeNo: string; // 員工編號
   position: string; // 職位
   groupId: string; // 所屬群組 id（主要群組；多個群組時是第一個）
-  groupIds?: string[]; // 所屬群組 id 清單（主任、副理可多個）
+  groupIds?: string[]; // 所屬群組 id 清單（只有主任可多個；副理、行政、其他人員不屬於任何群組）
+  zoneIds?: string[]; // 副理負責的大區 id 清單（只有管理員可設定）
   groupName?: string; // 完整組別顯示名 (e.g., '台北早班')
   area?: string; // 地區 (e.g., '台北')
   shift?: string; // 班別 (e.g., '早班')

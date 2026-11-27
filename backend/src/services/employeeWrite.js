@@ -8,8 +8,10 @@ import { LEAVE_TYPES, normalizeLeavePeriods, periodsFromDates } from './leaves.j
 const fail = (msg, details = null) => new AppError(422, ERROR_CODES.VALIDATION_ERROR, `資料驗證失敗：${msg}`, details);
 
 const POSITIONS = ['STAFF', 'CONTRACT_STAFF', 'LEADER', 'MANAGER', 'ADMIN_STAFF', 'OTHER'];
-// 只有主任、副理可以同時屬於多個群組
-const MULTI_REGION_POSITIONS = ['LEADER', 'MANAGER'];
+// 組別依職位：主任可選多個組別（負責的組別，和「轄區範圍」頁的主任是同一份資料）；
+// 一般員工、約聘員工只有一個組別；副理管理的是「大區」（zoneIds），不屬於任何一組；行政、其他人員不屬於任何一組。
+const MULTI_REGION_POSITIONS = ['LEADER'];
+const NO_REGION_POSITIONS = ['MANAGER', 'ADMIN_STAFF', 'OTHER'];
 // 職位決定登入角色（權限）。只有管理員可以改職位，避免低權限者幫自己或別人升權。
 const ROLE_OF_POSITION = { STAFF: 'EMPLOYEE', CONTRACT_STAFF: 'EMPLOYEE', LEADER: 'LEADER', MANAGER: 'MANAGER', ADMIN_STAFF: 'ADMIN', OTHER: 'EMPLOYEE' };
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -23,6 +25,7 @@ export const EMPLOYEE_SCHEMA = {
   position: { type: 'enum', values: POSITIONS },
   groupId: { type: 'string', max: 40 },
   groupIds: { type: 'array', max: 20, of: { type: 'string', max: 40 } },
+  zoneIds: { type: 'array', max: 20, of: { type: 'string', max: 40 } },
   shift: { type: 'string', max: 20 },
   leaveType: { type: 'enum', values: LEAVE_TYPES },
   designatedLeaves: { type: 'array', max: 400, of: { type: 'date' } },
@@ -123,10 +126,11 @@ const resolveRegions = async (q, scope, b, position) => {
   const isId = (x) => /^[1-9]\d{0,17}$/.test(x);
   const raw = b.groupIds !== undefined ? b.groupIds : (b.groupId !== undefined ? [b.groupId] : undefined);
   if (raw === undefined) return undefined;
+  if (NO_REGION_POSITIONS.includes(position)) return undefined; // 副理、行政、其他人員不屬於任何組別，送來的組別忽略
   const ids = [...new Set(raw.filter(isId))];
   if (ids.length === 0) return undefined;
   if (ids.length > 1 && !MULTI_REGION_POSITIONS.includes(position)) {
-    throw fail('只有主任、副理可以選擇多個群組', [{ field: 'groupIds', message: '此職位只能選一個群組' }]);
+    throw fail('只有主任可以選擇多個群組', [{ field: 'groupIds', message: '此職位只能選一個群組' }]);
   }
   const r = await q('SELECT id, name FROM regions WHERE is_active AND id = ANY($1::bigint[])', [ids]);
   if (r.rows.length !== ids.length) throw fail('groupId 找不到此群組', [{ field: 'groupIds', message: '找不到此群組' }]);
@@ -141,6 +145,67 @@ const saveRegions = async (q, userId, regionIds) => {
   await q('UPDATE users SET region_id = $1::bigint WHERE id = $2::bigint', [regionIds[0], userId]);
   await q('DELETE FROM user_regions WHERE user_id = $1::bigint', [userId]);
   await q('INSERT INTO user_regions (user_id, region_id) SELECT $1::bigint, x FROM unnest($2::bigint[]) AS x', [userId, regionIds]);
+};
+
+// ===== 職位 → 組別／大區 =====
+// 主任負責的組別（region_leaders）。拿掉某組最後一位主任時擋下來：每個組別至少要有一位主任。
+const setLeaderGroups = async (q, userId, regionIds) => {
+  const cur = (await q('SELECT region_id FROM region_leaders WHERE user_id = $1::bigint', [userId])).rows.map((r) => String(r.region_id));
+  const next = regionIds.map(String);
+  const removed = cur.filter((x) => !next.includes(x));
+  const added = next.filter((x) => !cur.includes(x));
+  for (const rid of removed) {
+    const others = await q(`SELECT count(*)::int AS n FROM region_leaders rl JOIN users u ON u.id = rl.user_id AND u.is_active
+      WHERE rl.region_id = $1::bigint AND rl.user_id <> $2::bigint`, [rid, userId]);
+    if (others.rows[0].n === 0) {
+      const g = await q('SELECT name FROM regions WHERE id = $1::bigint', [rid]);
+      throw fail(`群組「${g.rows[0]?.name ?? rid}」只剩這位主任，請先到「轄區範圍」指定其他主任`, [{ field: 'groupIds', message: '群組至少要有一位主任' }]);
+    }
+  }
+  if (removed.length) await q('DELETE FROM region_leaders WHERE user_id = $1::bigint AND region_id = ANY($2::bigint[])', [userId, removed]);
+  if (added.length) await q('INSERT INTO region_leaders (region_id, user_id) SELECT x, $1::bigint FROM unnest($2::bigint[]) AS x ON CONFLICT DO NOTHING', [userId, added]);
+  // 讓「轄區範圍」頁拿著舊版本時會收到衝突提示
+  if (removed.length || added.length) await q('UPDATE regions SET updated_at = now() WHERE id = ANY($1::bigint[])', [[...removed, ...added]]);
+};
+
+// 副理管理的大區（zone_managers，和「轄區範圍」頁的副理是同一份資料）
+const setManagerZones = async (q, userId, zoneIds) => {
+  const ids = [...new Set(zoneIds.map(String))];
+  if (ids.length) {
+    const ok = await q('SELECT id FROM zones WHERE is_active AND id = ANY($1::bigint[])', [ids]);
+    if (ok.rows.length !== ids.length) throw fail('找不到此大區', [{ field: 'zoneIds', message: '找不到此大區' }]);
+  }
+  const cur = (await q('SELECT zone_id FROM zone_managers WHERE user_id = $1::bigint', [userId])).rows.map((r) => String(r.zone_id));
+  const touched = [...new Set([...cur, ...ids])].filter((x) => !(cur.includes(x) && ids.includes(x)));
+  await q('DELETE FROM zone_managers WHERE user_id = $1::bigint', [userId]);
+  if (ids.length) await q('INSERT INTO zone_managers (zone_id, user_id) SELECT x, $1::bigint FROM unnest($2::bigint[]) AS x', [userId, ids]);
+  if (touched.length) await q('UPDATE zones SET updated_at = now() WHERE id = ANY($1::bigint[])', [touched]);
+};
+
+// 依職位整理這位員工的組別（users.region_id、user_regions）、負責組別、管理大區。
+// regionIds：這次要寫入的組別（undefined＝沒帶，不動）；zoneIds：副理管理的大區（undefined＝不動）。
+const applyPlacement = async (q, user, userId, position, regionIds, zoneIds) => {
+  if (zoneIds !== undefined && position === 'MANAGER' && user.role !== 'ADMIN') {
+    throw new AppError(403, ERROR_CODES.FORBIDDEN, '只有系統管理員可以設定副理負責的大區');
+  }
+  if (NO_REGION_POSITIONS.includes(position)) {
+    await q('UPDATE users SET region_id = NULL WHERE id = $1::bigint', [userId]);
+    await q('DELETE FROM user_regions WHERE user_id = $1::bigint', [userId]);
+  } else if (regionIds) {
+    await saveRegions(q, userId, regionIds);
+  }
+  if (position === 'LEADER') {
+    const groups = regionIds ?? (await q('SELECT region_id FROM user_regions WHERE user_id = $1::bigint', [userId])).rows.map((r) => String(r.region_id));
+    if (groups.length === 0) throw fail('主任請至少選擇一個組別', [{ field: 'groupIds', message: '主任至少要有一個組別' }]);
+    await setLeaderGroups(q, userId, groups);
+  } else {
+    await setLeaderGroups(q, userId, []);
+  }
+  if (position === 'MANAGER') {
+    if (zoneIds !== undefined) await setManagerZones(q, userId, zoneIds);
+  } else {
+    await setManagerZones(q, userId, []);
+  }
 };
 
 // 只送證照代碼（沒有日期）時：已經持有的證照保留原本的生效日、到期日，只增減證照，不會把期限清掉
@@ -211,7 +276,7 @@ export const createEmployee = async (user, raw) => {
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
       [b.employeeNo, b.name, b.phone, b.email, roleId, positionId, regionIds?.[0] ?? null, shiftId]);
       const userId = r.rows[0].id;
-      if (regionIds) await saveRegions(q, userId, regionIds);
+      await applyPlacement(q, user, userId, b.position, regionIds, b.zoneIds);
       await saveLicenses(q, userId, b);
       await replaceLeaves(q, userId, b);
       return userId;
@@ -262,8 +327,10 @@ export const updateEmployee = async (user, rawId, raw) => {
         vals.push(targetId);
         await q(`UPDATE users SET ${sets.join(', ')}, updated_at = now() WHERE id = $${vals.length}::bigint`, vals);
       }
-      if (regionIds) await saveRegions(q, targetId, regionIds);
-      else if (b.position && b.position !== old.position && !MULTI_REGION_POSITIONS.includes(b.position)) {
+      const position = b.position || old.position;
+      const touchesPlacement = regionIds !== undefined || b.zoneIds !== undefined || (b.position && b.position !== old.position);
+      if (touchesPlacement) await applyPlacement(q, user, targetId, position, regionIds, b.zoneIds);
+      if (regionIds === undefined && b.position && b.position !== old.position && !MULTI_REGION_POSITIONS.includes(b.position) && !NO_REGION_POSITIONS.includes(b.position)) {
         // 改成只能有一個群組的職位：多出來的群組收掉，只留主要群組
         await q('DELETE FROM user_regions WHERE user_id = $1::bigint AND region_id <> (SELECT region_id FROM users WHERE id = $1::bigint)', [targetId]);
       }

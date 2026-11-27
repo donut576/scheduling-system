@@ -29,6 +29,8 @@ const SELECT_SQL = `SELECT u.id, u.name, u.phone, u.email, u.employee_no, u.is_a
   rg.id AS region_id, rg.name AS region_name, rg.color, sh.name AS shift_name,
   COALESCE((SELECT json_agg(json_build_object('id', r2.id::text, 'name', r2.name) ORDER BY r2.id)
     FROM user_regions ur JOIN regions r2 ON r2.id = ur.region_id WHERE ur.user_id = u.id), '[]'::json) AS regions,
+  COALESCE((SELECT json_agg(json_build_object('id', z.id::text, 'name', z.name) ORDER BY z.sort_order, z.id)
+    FROM zone_managers zm JOIN zones z ON z.id = zm.zone_id AND z.is_active WHERE zm.user_id = u.id), '[]'::json) AS zones,
   (SELECT ul.leave_type FROM user_leaves ul WHERE ul.user_id = u.id ORDER BY ul.start_date DESC LIMIT 1) AS leave_type,
   COALESCE((SELECT json_agg(json_build_object('start', to_char(ul.start_date, 'YYYY-MM-DD'), 'end', to_char(ul.end_date, 'YYYY-MM-DD'),
       'leaveType', ul.leave_type) ORDER BY ul.start_date) FROM user_leaves ul WHERE ul.user_id = u.id), '[]'::json) AS leave_periods,
@@ -55,6 +57,9 @@ export const mapEmployee = (row) => ({
   // 全部所屬群組：主任、副理可多個，其他職位只有一個。沒有 user_regions 資料時退回主要群組
   groupIds: row.regions?.length ? row.regions.map((r) => r.id) : (row.region_id ? [String(row.region_id)] : []),
   groupNames: row.regions?.length ? row.regions.map((r) => r.name) : (row.region_name ? [row.region_name] : []),
+  // 副理負責的大區（只有副理有值；副理、行政、其他人員的組別是空的）
+  zoneIds: (row.zones || []).map((z) => z.id),
+  zoneNames: (row.zones || []).map((z) => z.name),
   area: row.region_name || '',
   shift: row.shift_name || '',
   groupColor: row.color || '',

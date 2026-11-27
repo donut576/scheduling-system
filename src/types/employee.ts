@@ -35,6 +35,9 @@ export interface Employee {
   /** 全部所屬組別：主任、副理可多個，其他職位只有一個 */
   groupIds?: string[];
   groupNames?: string[];
+  /** 副理負責的大區（只有副理有值） */
+  zoneIds?: string[];
+  zoneNames?: string[];
   area: string;
   shift: string;
   groupColor: string;

@@ -49,10 +49,14 @@ vi.mock('@/stores/useDictStore', () => ({
 vi.mock('@/queries/useRegionQueries', () => ({
   useRegionAreas: () => ({
     data: {
+      zones: [
+        { id: 'z1', name: '北部大區' },
+        { id: 'z2', name: '南部大區' },
+      ],
       regions: [
-        { id: '1', name: '北早', color: '#1677ff' },
-        { id: '2', name: '北一晚', color: '#722ed1' },
-        { id: '3', name: '南區早', color: '#fa8c16' },
+        { id: '1', name: '北早', color: '#1677ff', zoneId: 'z1' },
+        { id: '2', name: '北一晚', color: '#722ed1', zoneId: 'z1' },
+        { id: '3', name: '南區早', color: '#fa8c16', zoneId: 'z2' },
       ],
       cities: [],
     },
@@ -321,7 +325,7 @@ describe('EmployeePage', () => {
       await user.click(await screen.findByTitle('主任'));
 
       expect(
-        await screen.findByText('職位為主任、副理時，可同時屬於多個組別。'),
+        await screen.findByText('主任可同時負責多個組別，和「轄區範圍」頁的主任是同一份資料。'),
       ).toBeInTheDocument();
       await user.click(within(modal).getAllByRole('combobox')[1]!);
       await user.click(await screen.findByTitle('北早'));
@@ -345,8 +349,36 @@ describe('EmployeePage', () => {
       await user.click(await screen.findByTitle('一般員工'));
 
       expect(
-        screen.queryByText('職位為主任、副理時，可同時屬於多個組別。'),
+        screen.queryByText('主任可同時負責多個組別，和「轄區範圍」頁的主任是同一份資料。'),
       ).not.toBeInTheDocument();
+    });
+  });
+
+  describe('組別依職位而不同', () => {
+    it('副理 picks 負責大區 instead of a group', async () => {
+      const user = userEvent.setup();
+      render(<EmployeePage />);
+
+      await user.click(screen.getByText('新增員工'));
+      const modal = screen.getByRole('dialog');
+      await user.click(within(modal).getAllByRole('combobox')[0]!);
+      await user.click(await screen.findByTitle('副理'));
+
+      expect(within(modal).getByText('負責大區')).toBeInTheDocument();
+      expect(within(modal).queryByText('組別')).not.toBeInTheDocument();
+    });
+
+    it.each(['行政', '其他人員'])('%s does not belong to any group', async (label) => {
+      const user = userEvent.setup();
+      render(<EmployeePage />);
+
+      await user.click(screen.getByText('新增員工'));
+      const modal = screen.getByRole('dialog');
+      await user.click(within(modal).getAllByRole('combobox')[0]!);
+      await user.click(await screen.findByTitle(label));
+
+      expect(within(modal).getByText('此職位不屬於任何組別')).toBeInTheDocument();
+      expect(within(modal).queryByText('負責大區')).not.toBeInTheDocument();
     });
   });
 

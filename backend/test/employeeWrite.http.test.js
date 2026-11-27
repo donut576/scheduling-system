@@ -93,7 +93,9 @@ test('權限：未登入 401；一般員工不能新增、不能改別人；副�
 test('更新員工：管理員可改職位，登入角色跟著變', async (t) => {
   const base = start(t);
   const admin = await login(base, 'admin', 'admin123');
-  const emp = (await (await call(base, 'POST', '/employees', admin, BODY('9'))).json()).data;
+  // 主任至少要有一個組別，所以這位原本就要有組別
+  const groupId = String((await pool.query('SELECT id FROM regions WHERE is_active ORDER BY id LIMIT 1')).rows[0].id);
+  const emp = (await (await call(base, 'POST', '/employees', admin, BODY('9', { groupId }))).json()).data;
   const res = await call(base, 'PATCH', `/employees/${emp.id}`, admin, { position: 'LEADER' });
   assert.equal((await res.json()).data.position, 'LEADER');
   const role = await pool.query('SELECT r.code FROM users u JOIN roles r ON r.id = u.role_id WHERE u.employee_no = $1', [`${NO}9`]);

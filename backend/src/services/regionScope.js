@@ -265,6 +265,18 @@ export const saveGroup = async (user, groupId, raw) => {
     }
     await q('DELETE FROM region_leaders WHERE region_id = $1::bigint', [regionId]);
     await q('INSERT INTO region_leaders (region_id, user_id) SELECT $1::bigint, unnest($2::bigint[])', [regionId, input.leaderIds]);
+    // 員工資料的「組別」跟著同步：新增的主任加入此組，拿掉的主任離開此組
+    const addedLeaders = input.leaderIds.filter((x) => !oldLeaders.includes(x));
+    const goneLeaders = oldLeaders.filter((x) => !input.leaderIds.includes(x));
+    if (addedLeaders.length) {
+      await q('INSERT INTO user_regions (user_id, region_id) SELECT x, $1::bigint FROM unnest($2::bigint[]) AS x ON CONFLICT DO NOTHING', [regionId, addedLeaders]);
+      await q('UPDATE users SET region_id = $1::bigint WHERE id = ANY($2::bigint[]) AND region_id IS NULL', [regionId, addedLeaders]);
+    }
+    if (goneLeaders.length) {
+      await q('DELETE FROM user_regions WHERE region_id = $1::bigint AND user_id = ANY($2::bigint[])', [regionId, goneLeaders]);
+      await q(`UPDATE users u SET region_id = (SELECT min(ur.region_id) FROM user_regions ur WHERE ur.user_id = u.id)
+        WHERE u.id = ANY($2::bigint[]) AND u.region_id = $1::bigint`, [regionId, goneLeaders]);
+    }
 
     // 變更紀錄
     const meta = { regionId, regionName: input.name, zoneId: input.zoneId };

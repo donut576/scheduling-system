@@ -32,12 +32,14 @@ const AREA_SQL = `SELECT ra.city, ra.district, r.name AS region
 
 // GET /regions/areas：12 個群組（含顏色）與客戶可選的縣市、行政區
 export const getRegionAreas = async (q = query) => {
-  const [regions, areas] = await Promise.all([
-    q('SELECT id, name, color FROM regions WHERE is_active ORDER BY id'),
+  const [regions, areas, zones] = await Promise.all([
+    q('SELECT id, name, color, zone_id FROM regions WHERE is_active ORDER BY id'),
     q(AREA_SQL),
+    q('SELECT id, name FROM zones WHERE is_active ORDER BY sort_order, id'),
   ]);
   return {
-    regions: regions.rows.map((r) => ({ id: String(r.id), name: r.name, color: r.color })),
+    zones: zones.rows.map((z) => ({ id: String(z.id), name: z.name })),
+    regions: regions.rows.map((r) => ({ id: String(r.id), name: r.name, color: r.color, zoneId: String(r.zone_id) })),
     cities: buildAreaTree(areas.rows),
   };
 };
