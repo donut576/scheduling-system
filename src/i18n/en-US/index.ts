@@ -242,6 +242,7 @@ export default {
       P: 'P',
       R: 'R',
       S: 'S',
+      NCS: 'NCS',
       TERMITE: 'Termite',
       FIRE_ANT: 'Fire Ant',
       BED_BUG: 'Bed Bug',

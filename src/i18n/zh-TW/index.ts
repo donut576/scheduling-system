@@ -245,6 +245,7 @@ export default {
       P: 'P',
       R: 'R',
       S: 'S',
+      NCS: 'NCS',
       TERMITE: '白蟻',
       FIRE_ANT: '火蟻',
       BED_BUG: '臭蟲',
