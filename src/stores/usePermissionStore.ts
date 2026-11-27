@@ -43,6 +43,7 @@ export const FULL_MENU: MenuItem[] = [
     permission: 'pending_customer:view',
     hideFromMenu: true,
   },
+  { key: '/region-scope', label: '轄區範圍', permission: 'system:settings' },
   // 地圖檢視改以全域浮動按鈕（右下角）呈現，不再列於側邊選單
   { key: '/map', label: '地圖檢視', permission: 'map:view', hideFromMenu: true },
 ];
@@ -65,6 +66,7 @@ const FULL_ROUTES: RouteConfig[] = [
     permission: 'pending_customer:view',
     meta: { title: '待排任務' },
   },
+  { path: '/region-scope', permission: 'system:settings', meta: { title: '轄區範圍' } },
   { path: '/map', permission: 'map:view', meta: { title: '地圖檢視' } },
 ];
 

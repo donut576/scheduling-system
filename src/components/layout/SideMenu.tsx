@@ -26,6 +26,7 @@ const MENU_TRANSLATION_KEYS: Record<string, string> = {
   '/notification': 'menu.notification',
   '/approval': 'menu.approval',
   '/pending-customer': 'menu.pendingCustomer',
+  '/region-scope': 'menu.regionScope',
   '/map': 'menu.map',
 };
 

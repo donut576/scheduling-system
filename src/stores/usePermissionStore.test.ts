@@ -31,6 +31,7 @@ const FULL_ROUTES_PATHS = [
   '/notification',
   '/approval',
   '/pending-customer',
+  '/region-scope',
   '/map',
 ];
 
