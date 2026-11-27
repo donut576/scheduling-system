@@ -135,6 +135,7 @@ export type TaskContent =
   | 'P'
   | 'R'
   | 'S'
+  | 'NCS'
   | 'TERMITE'
   | 'FIRE_ANT'
   | 'BED_BUG'

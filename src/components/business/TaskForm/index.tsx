@@ -199,6 +199,7 @@ const TaskForm: React.FC<TaskFormProps> = ({ mode, initialData, onSubmit, onCanc
       P: t('task.contents.P'),
       R: t('task.contents.R'),
       S: t('task.contents.S'),
+      NCS: t('task.contents.NCS'),
       TERMITE: t('task.contents.TERMITE'),
       FIRE_ANT: t('task.contents.FIRE_ANT'),
       BED_BUG: t('task.contents.BED_BUG'),
