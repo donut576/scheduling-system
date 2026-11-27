@@ -7,22 +7,22 @@
  * 資料來自後端 /region-scope（見 queries/useRegionScopeQueries.ts）。
  */
 import { useMemo, useState } from 'react';
+import type { CSSProperties } from 'react';
 import {
   Button,
-  Card,
   Collapse,
   ConfigProvider,
   Empty,
   Modal,
-  Select,
   Space,
   Table,
+  Tabs,
   Tag,
   Tooltip,
   Typography,
   message,
 } from 'antd';
-import { DeleteOutlined, EditOutlined, LockOutlined, PlusOutlined } from '@ant-design/icons';
+import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import type { ColumnsType } from 'antd/es/table';
 import {
   useDeleteGroup,
@@ -30,7 +30,6 @@ import {
   useRegionScope,
   useSaveGroup,
   useSaveZone,
-  useSetZoneManagers,
 } from '@/queries/useRegionScopeQueries';
 import type { RegionScopeGroup, Zone } from '@/types/regionScope';
 import GroupModal from './GroupModal';
@@ -38,6 +37,19 @@ import ZoneModal from './ZoneModal';
 import { coveredCities, coverageLabel, saveGroupInto, unassignedDistricts } from './utils';
 
 const { Title, Text } = Typography;
+
+/** 涵蓋範圍膠囊：與通知發送紀錄「任務・客戶」同色的淡灰底全圓膠囊，字體沿用 Tag 原本大小 */
+const AREA_PILL: CSSProperties = {
+  margin: 0,
+  color: '#595959',
+  background: 'rgba(89, 89, 89, 0.1)',
+  borderRadius: 999,
+  padding: '0 10px',
+};
+
+/** 欄位名稱與內容都置中 */
+const centerColumns = <T,>(cols: ColumnsType<T>): ColumnsType<T> =>
+  cols.map((c) => ({ ...c, align: 'center' as const }));
 
 /** 群組名稱前的小圓點（群組代表色） */
 const Dot = ({ color }: { color: string }) => (
@@ -65,12 +77,12 @@ function RegionScopePage() {
   const deleteGroup = useDeleteGroup();
   const saveZone = useSaveZone();
   const deleteZone = useDeleteZone();
-  const setManagers = useSetZoneManagers();
 
   // null 代表新增；undefined 代表沒有開啟
   const [groupEditing, setGroupEditing] = useState<RegionScopeGroup | null | undefined>(undefined);
   const [groupDefaultZone, setGroupDefaultZone] = useState<string | undefined>();
   const [zoneEditing, setZoneEditing] = useState<Zone | null | undefined>(undefined);
+  const [activeTab, setActiveTab] = useState('zones');
 
   const zones = useMemo(
     () => [...(data?.zones ?? [])].sort((a, b) => a.sortOrder - b.sortOrder),
@@ -139,67 +151,59 @@ function RegionScopePage() {
     {
       title: '涵蓋縣市',
       key: 'cities',
+      width: 220,
       render: (_, z) => {
         const cities = new Set(
           data.groups
             .filter((g) => g.zoneId === z.id)
             .flatMap((g) => coveredCities(g.areas).map((c) => c.city)),
         );
-        return (
-          <Space size={[0, 4]} wrap>
-            {[...cities].map((c) => (
-              <Tag key={c}>{c}</Tag>
-            ))}
-            {cities.size > 1 && <Text type="secondary">共 {cities.size} 縣市</Text>}
-            {cities.size === 0 && <Text type="secondary">尚無群組</Text>}
-          </Space>
+        return cities.size > 0 ? (
+          <Text>{[...cities].join('、')}</Text>
+        ) : (
+          <Text type="secondary">尚無群組</Text>
         );
       },
     },
     {
       title: '副理',
       key: 'managers',
-      width: 220,
-      render: (_, z) => (
-        <Select
-          mode="multiple"
-          variant="borderless"
-          style={{ width: '100%' }}
-          value={z.managerIds}
-          placeholder={<Tag color="error">尚無副理</Tag>}
-          onChange={(managerIds) => setManagers.mutate({ zone: z, managerIds })}
-          options={data.people
-            .filter((p) => p.role === 'MANAGER')
-            .map((p) => ({ value: p.id, label: p.name }))}
-          optionFilterProp="label"
-          data-testid={`zone-managers-${z.id}`}
-        />
-      ),
+      width: 200,
+      render: (_, z) =>
+        z.managerIds.length > 0 ? (
+          <Text>{z.managerIds.map(personName).join('、')}</Text>
+        ) : (
+          <Tag color="error" style={{ margin: 0 }}>
+            尚無副理
+          </Tag>
+        ),
     },
     {
-      title: '主任（來自群組）',
+      title: (
+        <Tooltip title="同一大區的主任權限相同，皆可編輯整個大區的班表；名單來自各群組的主任設定">
+          <span>負責主任</span>
+        </Tooltip>
+      ),
       key: 'leaders',
+      width: 260,
       render: (_, z) => {
         const ids = [
           ...new Set(data.groups.filter((g) => g.zoneId === z.id).flatMap((g) => g.leaderIds)),
         ];
         return ids.length > 0 ? (
-          <Space size={[0, 4]} wrap>
-            {ids.map((id) => (
-              <Tag key={id}>{personName(id)}</Tag>
-            ))}
-          </Space>
+          <Text>{ids.map(personName).join('、')}</Text>
         ) : (
           <Tag color="error">尚無主任</Tag>
         );
       },
     },
     {
-      title: '跨大區支援',
+      title: '互看',
       key: 'peers',
+      width: 150,
       render: (_, z) =>
         z.peerZoneIds.length > 0 ? (
-          <Tag color="success">與{z.peerZoneIds.map(zoneName).join('、')}互看・可代排班</Tag>
+          <Text>{z.peerZoneIds.map(zoneName).join('、')}</Text>
         ) : (
           <Text type="secondary">各自管理</Text>
         ),
@@ -214,7 +218,7 @@ function RegionScopePage() {
           <Space size={0}>
             <Tooltip title="編輯大區">
               <Button
-                type="text"
+                type="link"
                 aria-label="編輯大區"
                 icon={<EditOutlined />}
                 onClick={() => setZoneEditing(z)}
@@ -274,35 +278,42 @@ function RegionScopePage() {
     {
       title: '主任',
       key: 'leaders',
-      width: 170,
+      width: 300,
       render: (_, g) =>
         g.leaderIds.length > 0 ? (
-          <Space size={[0, 4]} wrap>
-            {g.leaderIds.map((id) => (
-              <Tag key={id} color="blue">
-                {personName(id)}
-              </Tag>
-            ))}
-          </Space>
+          <Text style={{ whiteSpace: 'nowrap' }}>{g.leaderIds.map(personName).join('、')}</Text>
         ) : (
-          <Tag color="error">尚無主任</Tag>
+          <Tag color="error" style={{ margin: 0 }}>
+            尚無主任
+          </Tag>
         ),
     },
     {
-      title: '涵蓋縣市（行政區數）',
+      title: '涵蓋範圍',
       key: 'areas',
       render: (_, g) => {
         const cities = coveredCities(g.areas);
+        const MAX_CITIES = 2;
+        const shown = cities.slice(0, MAX_CITIES);
+        const hidden = cities.slice(MAX_CITIES);
         return cities.length === 0 ? (
           <Text type="secondary">尚未設定行政區</Text>
         ) : (
-          <Space size={[0, 4]} wrap>
-            {cities.map((c) => (
-              <Tag key={c.city}>
-                {c.city} <Text style={{ color: '#005EB8' }}>{coverageLabel(c.count, c.total)}</Text>
+          <Space size={[8, 8]} wrap>
+            {shown.map((c) => (
+              <Tag key={c.city} bordered={false} style={AREA_PILL}>
+                {c.city} {coverageLabel(c.count, c.total)}
               </Tag>
             ))}
-            {cities.length > 1 && <Text type="secondary">共 {cities.length} 縣市</Text>}
+            {hidden.length > 0 && (
+              <Tooltip
+                title={hidden.map((c) => `${c.city} ${coverageLabel(c.count, c.total)}`).join('、')}
+              >
+                <Tag bordered={false} style={AREA_PILL}>
+                  ＋{hidden.length} 縣市
+                </Tag>
+              </Tooltip>
+            )}
           </Space>
         );
       },
@@ -315,7 +326,7 @@ function RegionScopePage() {
         <Space size={0}>
           <Tooltip title="編輯群組">
             <Button
-              type="text"
+              type="link"
               aria-label="編輯群組"
               icon={<EditOutlined />}
               onClick={() => setGroupEditing(g)}
@@ -352,14 +363,9 @@ function RegionScopePage() {
           }}
         >
           <div>
-            <Space align="center" size={10}>
-              <Title level={4} style={{ margin: 0 }}>
-                轄區範圍
-              </Title>
-              <Tag color="blue" icon={<LockOutlined />}>
-                僅管理員可編輯
-              </Tag>
-            </Space>
+            <Title level={4} style={{ margin: 0 }}>
+              轄區範圍
+            </Title>
             <div>
               <Text type="secondary" style={{ fontSize: 14 }}>
                 管理大區、群組與各群組涵蓋的縣市、行政區
@@ -388,72 +394,96 @@ function RegionScopePage() {
           </Space>
         </div>
 
-        <Card
-          title="大區"
-          extra={<Text type="secondary">副理可直接在表格內增減；每個大區至少要有一位主任</Text>}
-          style={{ marginBottom: 16 }}
-        >
-          <Table
-            rowKey="id"
-            size="middle"
-            columns={zoneColumns}
-            dataSource={zones}
-            pagination={false}
-            scroll={{ x: 'max-content' }}
-          />
-        </Card>
-
-        <Card
-          title="群組"
-          extra={<Text type="secondary">同大區的主任可互相編輯班表</Text>}
-          style={{ marginBottom: 16 }}
-        >
-          <Table
-            rowKey="id"
-            size="middle"
-            columns={groupColumns}
-            dataSource={groups}
-            pagination={false}
-            bordered
-            scroll={{ x: 'max-content' }}
-          />
-        </Card>
-
-        <Card
-          title={
-            <Space>
-              有客戶但尚未分配的行政區
-              <Tag color={unassignedCustomers > 0 ? 'warning' : 'success'}>
-                {unassignedCustomers} 位客戶
-              </Tag>
-            </Space>
-          }
-          extra={
-            <Text type="secondary">只列出有客戶的行政區；這些客戶不屬於任何群組，主任看不到</Text>
-          }
-        >
-          {unassigned.length === 0 ? (
-            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="所有有客戶的行政區都已分配" />
-          ) : (
-            <Collapse
-              ghost
-              defaultActiveKey={unassigned.map((u) => u.city)}
-              items={unassigned.map((u) => ({
-                key: u.city,
-                label: `${u.city}（${u.items.length} 區・${u.customers} 位客戶）`,
-                children: (
-                  <Space size={[0, 8]} wrap>
-                    {u.items.map((x) => (
-                      <Tag key={x.district}>
-                        {x.district} · {x.customers} 位
-                      </Tag>
-                    ))}
-                  </Space>
-                ),
-              }))}
-            />
-          )}
-        </Card>
+        <Tabs
+          activeKey={activeTab}
+          onChange={setActiveTab}
+          items={[
+            {
+              key: 'zones',
+              label: '大區',
+              forceRender: true,
+              children: (
+                <>
+                  <Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
+                    副理請點右側「編輯」設定；每個大區至少要有一位主任
+                  </Text>
+                  <Table
+                    rowKey="id"
+                    size="middle"
+                    columns={centerColumns(zoneColumns)}
+                    dataSource={zones}
+                    pagination={false}
+                    scroll={{ x: 'max-content' }}
+                  />
+                </>
+              ),
+            },
+            {
+              key: 'groups',
+              label: '群組',
+              forceRender: true,
+              children: (
+                <>
+                  <Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
+                    同大區的主任可互相編輯班表
+                  </Text>
+                  <Table
+                    rowKey="id"
+                    size="middle"
+                    columns={centerColumns(groupColumns)}
+                    dataSource={groups}
+                    pagination={false}
+                    bordered
+                    scroll={{ x: 'max-content' }}
+                  />
+                </>
+              ),
+            },
+            {
+              key: 'unassigned',
+              label: (
+                <Space>
+                  有客戶但尚未分配的行政區
+                  <Tag color={unassignedCustomers > 0 ? 'warning' : 'success'}>
+                    {unassignedCustomers} 位客戶
+                  </Tag>
+                </Space>
+              ),
+              forceRender: true,
+              children: (
+                <>
+                  <Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
+                    只列出有客戶的行政區；這些客戶不屬於任何群組，主任看不到
+                  </Text>
+                  {unassigned.length === 0 ? (
+                    <Empty
+                      image={Empty.PRESENTED_IMAGE_SIMPLE}
+                      description="所有有客戶的行政區都已分配"
+                    />
+                  ) : (
+                    <Collapse
+                      ghost
+                      defaultActiveKey={unassigned.map((u) => u.city)}
+                      items={unassigned.map((u) => ({
+                        key: u.city,
+                        label: `${u.city}（${u.items.length} 區・${u.customers} 位客戶）`,
+                        children: (
+                          <Space size={[0, 8]} wrap>
+                            {u.items.map((x) => (
+                              <Tag key={x.district}>
+                                {x.district} · {x.customers} 位
+                              </Tag>
+                            ))}
+                          </Space>
+                        ),
+                      }))}
+                    />
+                  )}
+                </>
+              ),
+            },
+          ]}
+        />
 
         {groupEditing !== undefined && (
           <GroupModal

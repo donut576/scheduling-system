@@ -37,8 +37,8 @@ describe('RegionScopePage', () => {
     expect(screen.getByText('轄區範圍')).toBeInTheDocument();
     expect(screen.getByText('桃竹晚')).toBeInTheDocument();
     expect(screen.getByText('嘉義')).toBeInTheDocument();
-    // 桃竹晚跨 4 個縣市
-    expect(screen.getAllByText('共 4 縣市').length).toBeGreaterThan(0);
+    // 桃竹晚跨 4 個縣市：只顯示前 2 個，其餘收合成「＋2 縣市」
+    expect(screen.getAllByText('＋2 縣市').length).toBeGreaterThan(0);
   });
 
   it('只顯示有客戶卻沒被規劃到轄區的行政區', () => {
