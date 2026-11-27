@@ -96,6 +96,7 @@ export default {
     approval: '特許核准',
     pendingCustomer: '待排任務',
     map: '地圖檢視',
+    regionScope: '轄區範圍',
   },
   // 儀表板頁面文字
   dashboard: {

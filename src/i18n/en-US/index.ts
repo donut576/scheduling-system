@@ -96,6 +96,7 @@ export default {
     approval: 'Approvals',
     pendingCustomer: 'Pending Tasks',
     map: 'Map View',
+    regionScope: 'Region Scope',
   },
   // 儀表板頁面文字
   dashboard: {
