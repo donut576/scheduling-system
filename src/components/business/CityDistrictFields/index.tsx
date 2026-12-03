@@ -4,8 +4,16 @@ import { useRegionAreas } from '@/queries/useRegionQueries';
 import { getGroupColor } from '@/utils/groupColor';
 import { isRealApi } from '@/utils/dataSource';
 import { parseAddressArea } from '@/utils/addressArea';
+import { TAIWAN_DISTRICTS } from '@/constants/taiwanDistricts';
+import type { RegionCity } from '@/types/region';
 
 const { Text } = Typography;
+
+/** 全台縣市行政區（地址不在轄區規則內時，用來判斷是「還沒分配群組」還是「地址寫錯」） */
+const TAIWAN_TREE: RegionCity[] = Object.entries(TAIWAN_DISTRICTS).map(([city, ds]) => ({
+  city,
+  districts: ds.map((district) => ({ district, regions: [] })),
+}));
 
 export interface AddressFieldProps {
   /** 表單裡地址欄位的名稱，預設 address */
@@ -42,8 +50,14 @@ export const AddressField: React.FC<AddressFieldProps> = ({
         : [],
     [area, data],
   );
-  const showWarning = !area && isRealApi && Boolean(address?.trim()) && Boolean(data);
-  const hasHint = Boolean(area) || showWarning;
+  const unassignedArea = useMemo(
+    () => (area ? null : parseAddressArea(address, TAIWAN_TREE)),
+    [area, address],
+  );
+  const showUnassigned = Boolean(unassignedArea) && isRealApi && Boolean(data);
+  const showWarning =
+    !area && !unassignedArea && isRealApi && Boolean(address?.trim()) && Boolean(data);
+  const hasHint = Boolean(area) || showUnassigned || showWarning;
 
   return (
     <>
@@ -65,9 +79,16 @@ export const AddressField: React.FC<AddressFieldProps> = ({
           ))}
         </div>
       ) : null}
+      {showUnassigned && unassignedArea ? (
+        <div style={{ fontSize: 12, marginBottom: 24, color: '#d46b08' }}>
+          ⚠️ {unassignedArea.city}
+          {unassignedArea.district}
+          尚未分配到任何群組，仍可儲存；請管理員到「轄區範圍」新增群組，客戶才會歸屬到群組
+        </div>
+      ) : null}
       {showWarning ? (
         <div style={{ fontSize: 12, marginBottom: 24, color: '#d46b08' }}>
-          ⚠️ 地址開頭要有服務轄區內的縣市與行政區（例：台北市內湖區瑞光路588號）
+          ⚠️ 地址開頭要有縣市與行政區（例：台北市內湖區瑞光路588號）
         </div>
       ) : null}
     </>

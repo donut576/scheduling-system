@@ -62,8 +62,10 @@ test('決定縣市行政區：有帶就用帶的；沒帶從地址解析；修�
   assert.deepEqual(await resolveArea(q, { city: '台北市', district: '內湖區', address: 'x' }, null), { city: '台北市', district: '內湖區' });
   assert.deepEqual(await resolveArea(q, { address: old.address }, old), { city: '台北市', district: '內湖區' });
   assert.deepEqual(await resolveArea(q, { address: '台北市信義區市府路45號' }, old), { city: '台北市', district: '信義區' });
-  await assert.rejects(() => resolveArea(q, { address: '高雄市前鎮區成功路1號' }, null), (e) => e.status === 422);
-  await assert.rejects(() => resolveArea(q, { address: '高雄市前鎮區成功路1號' }, old), (e) => e.status === 422);
+  // 不在轄區規則內、但是台灣真實的縣市行政區：照樣解析出來（之後到轄區範圍新增群組）
+  assert.deepEqual(await resolveArea(q, { address: '高雄市前鎮區成功路1號' }, null), { city: '高雄市', district: '前鎮區' });
+  await assert.rejects(() => resolveArea(q, { address: '火星市某區成功路1號' }, null), (e) => e.status === 422);
+  await assert.rejects(() => resolveArea(q, { address: '火星市某區成功路1號' }, old), (e) => e.status === 422);
 });
 
 test('通知信箱：陣列或整段文字（Excel 整欄貼上）都可以；轉小寫、去重複；沒帶＝不動；空＝清空', () => {

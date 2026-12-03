@@ -383,14 +383,26 @@ const CustomerPage: FC = () => {
     form.resetFields();
   }, [form]);
 
+  // 客戶所在地區還沒分配到任何群組：存成功了，但提醒去轄區範圍新增
+  const warnIfUnassigned = (c?: Customer) => {
+    if (c && Array.isArray(c.regions) && c.regions.length === 0) {
+      message.warning(
+        `${c.city ?? ''}${c.district ?? ''}尚未分配到任何群組，請管理員到「轄區範圍」新增，客戶才會歸屬到群組`,
+        6,
+      );
+    }
+  };
+
   const submitCustomer = useCallback(
     async (payload: CustomerFormData) => {
       if (editingCustomer) {
-        await updateMutation.mutateAsync({ id: editingCustomer.id, data: payload });
+        const updated = await updateMutation.mutateAsync({ id: editingCustomer.id, data: payload });
         message.success(t('customer.updateSuccess'));
+        warnIfUnassigned(updated);
       } else {
-        await createMutation.mutateAsync(payload);
+        const created = await createMutation.mutateAsync(payload);
         message.success(t('customer.createSuccess'));
+        warnIfUnassigned(created);
       }
 
       setModalOpen(false);
