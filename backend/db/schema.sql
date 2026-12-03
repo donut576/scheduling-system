@@ -205,6 +205,15 @@ CREATE TABLE customers (          -- 分店／服務場域
   district text,                  -- 行政區
   address text,
   latitude numeric(9,6), longitude numeric(9,6),
+  -- 座標來源與到期（見 migrate-geocoding.sql）：GOOGLE 查到的座標最多存 30 天，到期前由排程重新查詢
+  geocode_status text NOT NULL DEFAULT 'PENDING' CHECK (geocode_status IN ('PENDING','OK','LOW_ACCURACY','FAILED','MANUAL')),
+  geocode_source text CHECK (geocode_source IN ('GOOGLE','MANUAL')),
+  geocode_accuracy text,
+  geocoded_at timestamptz,
+  geocode_expires_at timestamptz,
+  geocode_attempts int NOT NULL DEFAULT 0,
+  geocode_last_attempt_at timestamptz,
+  geocode_error text,
   -- 證照限制可複選：需專技／需一般安全衛生6小時／其他；空陣列＝無
   license_restrictions text[] NOT NULL DEFAULT '{}' CHECK (license_restrictions <@ ARRAY['PROFESSIONAL','SAFETY_6HR','CUSTOM']::text[]),
   license_restriction_note text,                    -- 選「其他」時必填
@@ -217,6 +226,15 @@ CREATE TABLE customers (          -- 分店／服務場域
 );
 -- 同一集團下的分店名稱只對「啟用中」的資料要求唯一，停用後可重新建立同名分店
 CREATE UNIQUE INDEX uq_customers_group_name_active ON customers(group_id, name) WHERE is_active;
+CREATE INDEX idx_customers_geocode_expires ON customers(geocode_expires_at) WHERE geocode_source = 'GOOGLE';
+CREATE INDEX idx_customers_geocode_pending ON customers(geocode_status) WHERE geocode_status IN ('PENDING','FAILED');
+CREATE TABLE api_usage (          -- 每月 API 用量（GEOCODE／MAP_LOAD），用來擋住每月上限
+  month date NOT NULL,
+  kind text NOT NULL,
+  used int NOT NULL DEFAULT 0,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (month, kind)
+);
 CREATE TABLE customer_contacts (  -- 聯絡人：slot 1 = 主要聯絡人（必填）；slot 2 = 備用窗口（只有一位，選填）
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   customer_id bigint NOT NULL REFERENCES customers(id) ON DELETE CASCADE,

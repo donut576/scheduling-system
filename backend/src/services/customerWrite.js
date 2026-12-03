@@ -3,7 +3,9 @@ import { validate, parseId } from '../utils/validate.js';
 import { AppError, ERROR_CODES } from '../utils/response.js';
 import { getDataScope, customerScopeCondition } from './scope.js';
 import { regionsOfArea, getAreaTree, parseAddressArea } from './regions.js';
+import { TAIWAN_DISTRICTS, isValidArea } from '../data/taiwanDistricts.js';
 import { getCustomer } from './customers.js';
+import { geocodeCustomer, scheduleGeocode } from './geocode.js';
 
 const fail = (msg, details = null) => new AppError(422, ERROR_CODES.VALIDATION_ERROR, `資料驗證失敗：${msg}`, details);
 const notFound = () => new AppError(404, ERROR_CODES.CUSTOMER_NOT_FOUND, '找不到此客戶');
@@ -172,10 +174,19 @@ const validateWithNumbers = (src, errors) => {
   return b;
 };
 
-// 縣市＋行政區必須在 PE 規則內；非副理／管理員還要至少屬於自己能看的群組
+// 全台縣市行政區（地址不在轄區規則內時，用來辨識它是哪個縣市行政區）
+const TAIWAN_TREE = Object.entries(TAIWAN_DISTRICTS).map(([city, ds]) => ({ city, districts: ds.map((district) => ({ district })) }));
+
+// 縣市＋行政區必須是台灣真實存在的。還沒分配到任何群組的地區：只有管理員可以建立（客戶先存起來，
+// 回傳的 regions 是空陣列，前端提示到「轄區範圍」新增群組）；其他人建立後自己看不到，所以擋下。
+// 已有群組的地區：非管理員還要至少屬於自己能看的群組。
 const checkArea = async (q, scope, city, district) => {
+  if (!isValidArea(city, district)) throw fail('找不到此縣市／行政區', [{ field: 'district', message: '縣市或行政區不正確' }]);
   const regions = await regionsOfArea(q, city, district);
-  if (regions.length === 0) throw fail('此縣市／行政區不在服務轄區內', [{ field: 'district', message: '不在服務轄區內' }]);
+  if (regions.length === 0) {
+    if (!scope.all) throw new AppError(403, ERROR_CODES.FORBIDDEN, '此地區尚未分配到任何群組，請管理員先到「轄區範圍」新增');
+    return regions;
+  }
   if (!scope.all && !regions.some((r) => scope.regionNames.includes(r))) {
     throw new AppError(403, ERROR_CODES.FORBIDDEN, '此地區不在你的轄區範圍內');
   }
@@ -184,11 +195,11 @@ const checkArea = async (q, scope, city, district) => {
 
 // 決定這筆客戶的縣市＋行政區：有明確帶（舊格式）就用帶的；否則從地址解析。
 // 修改時地址沒變就沿用原本的；地址改了卻解析不出來（例如不在服務轄區）要擋下，不能默默沿用舊區域。
-const AREA_FROM_ADDRESS_MSG = '地址要包含服務轄區內的縣市與行政區（例：台北市內湖區瑞光路588號）';
+const AREA_FROM_ADDRESS_MSG = '地址開頭要有縣市與行政區（例：台北市內湖區瑞光路588號）';
 export const resolveArea = async (q, b, old) => {
   if (b.city && b.district) return { city: b.city, district: b.district };
   if (old && (!b.address || b.address === old.address)) return { city: old.city, district: old.district };
-  const hit = b.address ? parseAddressArea(b.address, await getAreaTree(q)) : null;
+  const hit = b.address ? parseAddressArea(b.address, await getAreaTree(q)) ?? parseAddressArea(b.address, TAIWAN_TREE) : null;
   if (!hit) throw fail(AREA_FROM_ADDRESS_MSG, [{ field: 'address', message: AREA_FROM_ADDRESS_MSG }]);
   return hit;
 };
@@ -235,19 +246,23 @@ const reload = async (user, id) => {
 export const createCustomer = async (user, raw) => {
   const b = validateBody(raw, { partial: false });
   const scope = await getDataScope(user);
+  // 前端有直接給座標就當「手動座標」（不自動查 Google、不過期）；否則存成待定位，儲存後在背景查
+  const manualCoords = typeof b.latitude === 'number' && typeof b.longitude === 'number';
   const id = await withTransaction(async (q) => {
     const area = await resolveArea(q, b, null);
     await checkArea(q, scope, area.city, area.district);
     const groupId = await resolveGroup(q, b);
     await ensureBranchNameFree(q, groupId, b.branchName);
-    const r = await q(`INSERT INTO customers (group_id, name, city, district, address, latitude, longitude, license_restrictions, license_restriction_note, remarks, notify_emails)
-      VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text[], $9, $10, $11::text[]) RETURNING id`,
+    const r = await q(`INSERT INTO customers (group_id, name, city, district, address, latitude, longitude, license_restrictions, license_restriction_note, remarks, notify_emails, geocode_status, geocode_source)
+      VALUES ($1, $2, $3, $4, $5, $6, $7, $8::text[], $9, $10, $11::text[], $12, $13) RETURNING id`,
     [groupId, b.branchName, area.city, area.district, b.address || null, b.latitude ?? null, b.longitude ?? null,
-      restrictionsFrom(b) ?? [], b.licenseRestrictionNote || null, b.remarks || null, b.notifyEmails ?? []]);
+      restrictionsFrom(b) ?? [], b.licenseRestrictionNote || null, b.remarks || null, b.notifyEmails ?? [],
+      manualCoords ? 'MANUAL' : 'PENDING', manualCoords ? 'MANUAL' : null]);
     await upsertContact(q, r.rows[0].id, b);
     await upsertBackups(q, r.rows[0].id, b);
     return r.rows[0].id;
   });
+  if (!manualCoords && b.address) scheduleGeocode(id);
   return reload(user, id);
 };
 
@@ -255,6 +270,7 @@ export const updateCustomer = async (user, rawId, raw) => {
   const customerId = parseId(rawId);
   const b = validateBody(raw, { partial: true });
   const scope = await getDataScope(user);
+  let needGeocode = false;
   const id = await withTransaction(async (q) => {
     const values = [customerId];
     const cond = customerScopeCondition(scope, values);
@@ -277,6 +293,19 @@ export const updateCustomer = async (user, rawId, raw) => {
     for (const [key, col] of [['address', 'address'], ['latitude', 'latitude'], ['longitude', 'longitude'], ['remarks', 'remarks']]) {
       if (key in b) set(col, b[key]);
     }
+    // 座標：有給完整座標＝手動座標；地址或行政區改了又沒給座標＝清掉舊座標、改成待定位，儲存後背景重新查
+    const addressChanged = ('address' in b && (b.address || null) !== (old.address || null))
+      || Boolean(area && (area.city !== old.city || area.district !== old.district));
+    if (typeof b.latitude === 'number' && typeof b.longitude === 'number') {
+      set('geocode_status', 'MANUAL'); set('geocode_source', 'MANUAL'); set('geocode_accuracy', null);
+      set('geocoded_at', null); set('geocode_expires_at', null); set('geocode_error', null);
+    } else if (addressChanged) {
+      if (!('latitude' in b)) set('latitude', null);
+      if (!('longitude' in b)) set('longitude', null);
+      set('geocode_status', 'PENDING'); set('geocode_source', null); set('geocode_accuracy', null);
+      set('geocoded_at', null); set('geocode_expires_at', null); set('geocode_error', null); set('geocode_attempts', 0);
+      needGeocode = true;
+    }
     if (b.notifyEmails !== undefined) set('notify_emails', b.notifyEmails);
     const restrictions = restrictionsFrom(b);
     if (restrictions) {
@@ -291,7 +320,18 @@ export const updateCustomer = async (user, rawId, raw) => {
     await upsertBackups(q, customerId, b);
     return customerId;
   });
+  if (needGeocode) scheduleGeocode(id);
   return reload(user, id);
+};
+
+// 重新定位：管理者手動重試（會算進每月用量）。座標是手動輸入的客戶不會重查。
+export const retryGeocode = async (user, rawId) => {
+  const customerId = parseId(rawId);
+  await reload(user, customerId); // 找不到或不在自己的轄區範圍會直接 404
+  const r = await geocodeCustomer(customerId, { source: 'user' });
+  if (r.status === 'QUOTA') throw new AppError(429, ERROR_CODES.VALIDATION_ERROR, '本月地址定位次數已達上限，請下個月再試或聯絡管理員');
+  if (r.status === 'SKIPPED' && r.reason === 'NO_API_KEY') throw new AppError(503, ERROR_CODES.INTERNAL_ERROR, '尚未設定地址定位服務');
+  return reload(user, customerId);
 };
 
 // 「刪除」＝停用：保留歷史任務，客戶從列表消失，同名分店可重新建立

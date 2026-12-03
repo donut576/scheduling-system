@@ -43,10 +43,14 @@ export const mapCustomer = (row) => ({
   licenseRestriction: row.license_restrictions?.[0] || 'NONE', // 舊欄位（單選），相容用：第一個限制
   licenseRestrictionNote: row.license_restriction_note || undefined,
   remarks: row.remarks || '',
+  geocodeStatus: row.geocode_status, // PENDING 待定位／OK／LOW_ACCURACY 低精度請確認／FAILED／MANUAL 手動座標
+  geocodeAccuracy: row.geocode_accuracy || undefined,
+  geocodedAt: row.geocoded_at ? new Date(row.geocoded_at).toISOString() : undefined,
 });
 
 const SELECT_SQL = `SELECT c.id, c.name, c.city, c.district, ${customerRegionNamesSql('c')} AS region_names, c.address, c.latitude::float8 AS latitude, c.longitude::float8 AS longitude,
   c.license_restrictions, c.license_restriction_note, c.remarks, c.notify_emails,
+  c.geocode_status, c.geocode_accuracy, c.geocoded_at,
   g.id AS group_id, g.name AS group_name, p.name AS contact_name, p.phone AS contact_phone, p.mobile AS contact_mobile, p.email AS contact_email,
   COALESCE((SELECT json_agg(json_build_object('name', x.name, 'phone', x.phone, 'email', x.email) ORDER BY x.slot)
     FROM customer_contacts x WHERE x.customer_id = c.id AND x.slot >= 2), '[]'::json) AS backups`;

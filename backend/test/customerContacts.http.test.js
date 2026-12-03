@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 // 需要資料庫（已執行 schema.sql、seed.sql、dev-sample.sql）。會新增名稱以 __客戶窗口自動測試__ 開頭的客戶，測試結束會刪掉。
 process.env.ENABLE_DEV_LOGIN = 'true';
+process.env.GOOGLE_GEOCODING_API_KEY = ''; // 測試不呼叫 Google（也不消耗每月用量）
 const { createApp } = await import('../src/app.js');
 const { pool } = await import('../src/db.js');
 const MARK = '__客戶窗口自動測試__';

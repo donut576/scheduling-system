@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 // 需要資料庫（已執行 schema.sql、seed.sql、dev-sample.sql）。測試建立的任務備註固定為 MARK，結束後會刪除。
 process.env.ENABLE_DEV_LOGIN = 'true';
+process.env.GOOGLE_GEOCODING_API_KEY = ''; // 測試不呼叫 Google（也不消耗每月用量）
 const { createApp } = await import('../src/app.js');
 const { pool } = await import('../src/db.js');
 const MARK = '__任務寫入自動測試__';
