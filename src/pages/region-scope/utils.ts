@@ -108,7 +108,6 @@ export function validateGroup(
   if (!name) return '請輸入群組名稱';
   if (groups.some((g) => g.id !== draft.id && g.name === name)) return '已有相同名稱的群組';
   if (!draft.zoneId) return '請選擇所屬大區';
-  if (draft.leaderIds.length === 0) return '請至少選擇一位主任';
   const original = groups.find((g) => g.id === draft.id);
   if (!isNew && original && original.zoneId !== draft.zoneId) {
     // 換大區時，不能和原大區其他群組共用行政區（同一行政區只能屬於一個大區）

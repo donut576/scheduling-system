@@ -52,7 +52,7 @@ export const parseGroupInput = (raw, { preview = false } = {}) => {
   const color = preview && b.color === undefined ? '#005EB8' : b.color;
   if (typeof color !== 'string' || !COLOR.test(color)) throw fail('顏色必須是 #RRGGBB', [{ field: 'color', message: '顏色格式錯誤' }]);
   const leaderIds = idList(b.leaderIds, 'leaderIds');
-  if (!preview && leaderIds.length === 0) throw fail('請至少選擇一位主任', [{ field: 'leaderIds', message: '至少一位主任' }]);
+  // 主任可以先不指定（管理員之後再補），所以不檢查 leaderIds 是否為空
   return {
     name, shift, color: color.toUpperCase(), zoneId: parseId(b.zoneId), leaderIds,
     areas: parseAreas(b.areas),
@@ -92,7 +92,7 @@ const splitKey = (k) => {
 // ===== 讀取 =====
 
 export const getRegionScope = async (q = query) => {
-  const [zones, managers, peers, groups, areas, leaders, people, counts] = await Promise.all([
+  const [zones, managers, peers, groups, areas, leaders, people, counts, unassigned] = await Promise.all([
     q('SELECT id, name, sort_order, leader_scope, updated_at FROM zones WHERE is_active ORDER BY sort_order, id'),
     q('SELECT zone_id, user_id FROM zone_managers ORDER BY user_id'),
     q('SELECT zone_id, peer_zone_id FROM zone_peers ORDER BY peer_zone_id'),
@@ -102,6 +102,13 @@ export const getRegionScope = async (q = query) => {
     q(`SELECT u.id, u.name, p.code AS position FROM users u JOIN positions p ON p.id = u.position_id
        WHERE u.is_active AND p.code IN ('LEADER','MANAGER') ORDER BY u.name, u.id`),
     q('SELECT city, district, count(*)::int AS n FROM customers WHERE is_active AND city IS NOT NULL AND district IS NOT NULL GROUP BY city, district'),
+    // 有客戶、但行政區沒被任何啟用中群組涵蓋：列出客戶（集團 - 分店），讓管理員知道要補哪裡
+    q(`SELECT cu.id, cg.name AS group_name, cu.name AS branch_name, cu.city, cu.district
+       FROM customers cu JOIN customer_groups cg ON cg.id = cu.group_id
+       WHERE cu.is_active AND cu.city IS NOT NULL AND cu.district IS NOT NULL
+         AND NOT EXISTS (SELECT 1 FROM region_areas ra JOIN regions r ON r.id = ra.region_id AND r.is_active
+                         WHERE ra.city = cu.city AND ra.district = cu.district)
+       ORDER BY cu.city, cu.district, cg.name, cu.name`),
   ]);
   const by = (rows, key, val) => {
     const m = new Map();
@@ -128,6 +135,9 @@ export const getRegionScope = async (q = query) => {
     })),
     people: people.rows.map((p) => ({ id: String(p.id), name: p.name, role: p.position })),
     customerCounts: Object.fromEntries(counts.rows.map((c) => [areaKey(c.city, c.district), c.n])),
+    unassignedCustomers: unassigned.rows.map((c) => ({
+      id: String(c.id), groupName: c.group_name, branchName: c.branch_name, city: c.city, district: c.district,
+    })),
   };
 };
 

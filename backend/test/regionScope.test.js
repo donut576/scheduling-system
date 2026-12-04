@@ -36,7 +36,7 @@ test('輸入整理：群組名稱、班別、顏色、主任必填且格式正�
   assert.throws(() => rs.parseGroupInput({ ...groupBody('1'), name: '  ' }), /請輸入群組名稱/);
   assert.throws(() => rs.parseGroupInput({ ...groupBody('1'), shift: '夜班' }), /班別/);
   assert.throws(() => rs.parseGroupInput({ ...groupBody('1'), color: 'red' }), /顏色/);
-  assert.throws(() => rs.parseGroupInput({ ...groupBody('1'), leaderIds: [] }), /至少選擇一位主任/);
+  assert.deepEqual(rs.parseGroupInput({ ...groupBody('1'), leaderIds: [] }).leaderIds, []); // 主任可以先不選
   const p = rs.parseGroupInput({ zoneId: '1', areas: {} }, { preview: true });
   assert.equal(p.leaderIds.length, 0);
   assert.equal(rs.parseGroupInput(groupBody('1')).color, '#12AB34');
@@ -76,7 +76,7 @@ test('群組：新增並寫入行政區；同大區的群組可共用行政區',
   assert.equal(owners.rows[0].n, 2);
 });
 
-test('群組：名稱重複、沒有主任、找不到大區都會被擋下', async () => {
+test('群組：名稱重複、副理當主任、找不到大區都會被擋下', async () => {
   assert.equal((await code(rs.saveGroup(admin, null, groupBody(zoneA.id, { name: '測試群組1' })))).status, 422);
   assert.equal((await code(rs.saveGroup(admin, null, groupBody(zoneA.id, { name: '測試群組9', leaderIds: [manager] })))).status, 422); // 副理不能當主任
   assert.equal((await code(rs.saveGroup(admin, null, groupBody('999999', { name: '測試群組9' })))).status, 422);

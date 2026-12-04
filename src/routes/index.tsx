@@ -17,7 +17,6 @@ import { scheduleRoutes } from '@/routes/modules/schedule';
 import { customerRoutes } from '@/routes/modules/customer';
 import { employeeRoutes } from '@/routes/modules/employee';
 import { notificationRoutes } from '@/routes/modules/notification';
-import { approvalRoutes } from '@/routes/modules/approval';
 import { pendingCustomerRoutes } from '@/routes/modules/pending-customer';
 import { mapRoutes } from '@/routes/modules/map';
 import { regionScopeRoutes } from '@/routes/modules/region-scope';
@@ -96,10 +95,6 @@ const protectedChildRoutes: RouteObject[] = [
     element: <LazyLoad>{route.element}</LazyLoad>,
   })),
   ...notificationRoutes.map((route) => ({
-    ...route,
-    element: <LazyLoad>{route.element}</LazyLoad>,
-  })),
-  ...approvalRoutes.map((route) => ({
     ...route,
     element: <LazyLoad>{route.element}</LazyLoad>,
   })),

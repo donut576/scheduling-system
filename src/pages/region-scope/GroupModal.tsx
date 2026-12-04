@@ -199,7 +199,9 @@ function GroupModal({ group, data, defaultZoneId, onCancel, onSave }: GroupModal
           </Col>
         )}
         <Col span={24}>
-          <Text type="secondary">主任（可多選；主任可編輯整個大區的班表）</Text>
+          <Text type="secondary">
+            主任（選填；可先不選，之後再補。可多選，主任可編輯整個大區的班表）
+          </Text>
           <Select
             mode="multiple"
             style={{ width: '100%' }}

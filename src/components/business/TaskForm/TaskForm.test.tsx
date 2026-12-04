@@ -1,6 +1,6 @@
 /**
  * 測試對象：TaskForm 元件（單元測試）
- * 使用 mock 的 ConflictPanel、EmployeeSelect、RecurrenceEditor 及查詢 hooks，
+ * 使用 mock 的 EmployeeSelect、RecurrenceEditor 及查詢 hooks，
  * 驗證表單欄位渲染、集團→分店連動、必填驗證等表單層行為。
  */
 import { render, screen } from '@testing-library/react';
@@ -159,23 +159,6 @@ vi.mock('@/components/business/RecurrenceEditor', () => ({
       <button onClick={() => onChange({ frequency: 'daily', interval: 1, endType: 'never' })}>
         Set Daily
       </button>
-    </div>
-  ),
-}));
-
-vi.mock('@/components/business/ConflictPanel', () => ({
-  default: ({
-    violations,
-    onOverride,
-    canOverride,
-  }: {
-    violations: unknown[];
-    onOverride: (remark: string) => void;
-    canOverride: boolean;
-  }) => (
-    <div data-testid="conflict-panel">
-      <span>Violations: {violations.length}</span>
-      {canOverride && <button onClick={() => onOverride('override reason')}>Override</button>}
     </div>
   ),
 }));

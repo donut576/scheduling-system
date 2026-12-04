@@ -10,9 +10,7 @@ import { useMemo, useState } from 'react';
 import type { CSSProperties } from 'react';
 import {
   Button,
-  Collapse,
   ConfigProvider,
-  Empty,
   Modal,
   Space,
   Table,
@@ -34,6 +32,7 @@ import {
 import type { RegionScopeGroup, Zone } from '@/types/regionScope';
 import GroupModal from './GroupModal';
 import ZoneModal from './ZoneModal';
+import UnassignedAreas from './UnassignedAreas';
 import { coveredCities, coverageLabel, saveGroupInto, unassignedDistricts } from './utils';
 
 const { Title, Text } = Typography;
@@ -46,6 +45,9 @@ const AREA_PILL: CSSProperties = {
   borderRadius: 999,
   padding: '0 10px',
 };
+
+/** 操作欄 icon 大小（三個分頁共用） */
+export const ACTION_ICON_STYLE: CSSProperties = { fontSize: 18 };
 
 /** 欄位名稱與內容都置中 */
 const centerColumns = <T,>(cols: ColumnsType<T>): ColumnsType<T> =>
@@ -220,7 +222,7 @@ function RegionScopePage() {
               <Button
                 type="link"
                 aria-label="編輯大區"
-                icon={<EditOutlined />}
+                icon={<EditOutlined style={ACTION_ICON_STYLE} />}
                 onClick={() => setZoneEditing(z)}
               />
             </Tooltip>
@@ -229,7 +231,7 @@ function RegionScopePage() {
                 type="text"
                 danger
                 aria-label="刪除大區"
-                icon={<DeleteOutlined />}
+                icon={<DeleteOutlined style={ACTION_ICON_STYLE} />}
                 disabled={hasGroups}
                 onClick={() => handleDeleteZone(z)}
               />
@@ -328,7 +330,7 @@ function RegionScopePage() {
             <Button
               type="link"
               aria-label="編輯群組"
-              icon={<EditOutlined />}
+              icon={<EditOutlined style={ACTION_ICON_STYLE} />}
               onClick={() => setGroupEditing(g)}
             />
           </Tooltip>
@@ -337,7 +339,7 @@ function RegionScopePage() {
               type="text"
               danger
               aria-label="刪除群組"
-              icon={<DeleteOutlined />}
+              icon={<DeleteOutlined style={ACTION_ICON_STYLE} />}
               onClick={() => handleDeleteGroup(g)}
             />
           </Tooltip>
@@ -372,31 +374,36 @@ function RegionScopePage() {
               </Text>
             </div>
           </div>
-          <Space>
-            <Button
-              icon={<PlusOutlined />}
-              onClick={() => setZoneEditing(null)}
-              data-testid="add-zone-btn"
-            >
-              新增大區
-            </Button>
-            <Button
-              type="primary"
-              icon={<PlusOutlined />}
-              onClick={() => {
-                setGroupDefaultZone(undefined);
-                setGroupEditing(null);
-              }}
-              data-testid="add-group-btn"
-            >
-              新增群組
-            </Button>
-          </Space>
+          {/* 新增大區、新增群組改放在分頁列右側（Tabs 的 tabBarExtraContent），依分頁顯示 */}
         </div>
 
         <Tabs
           activeKey={activeTab}
           onChange={setActiveTab}
+          tabBarExtraContent={
+            activeTab === 'zones' ? (
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={() => setZoneEditing(null)}
+                data-testid="add-zone-btn"
+              >
+                新增大區
+              </Button>
+            ) : activeTab === 'groups' ? (
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                onClick={() => {
+                  setGroupDefaultZone(undefined);
+                  setGroupEditing(null);
+                }}
+                data-testid="add-group-btn"
+              >
+                新增群組
+              </Button>
+            ) : null
+          }
           items={[
             {
               key: 'zones',
@@ -405,7 +412,7 @@ function RegionScopePage() {
               children: (
                 <>
                   <Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
-                    副理請點右側「編輯」設定；每個大區至少要有一位主任
+                    副理請點右側「編輯」設定；尚無主任的大區請補上主任
                   </Text>
                   <Table
                     rowKey="id"
@@ -445,41 +452,19 @@ function RegionScopePage() {
                 <Space>
                   有客戶但尚未分配的行政區
                   <Tag color={unassignedCustomers > 0 ? 'warning' : 'success'}>
-                    {unassignedCustomers} 位客戶
+                    {unassignedCustomers}
                   </Tag>
                 </Space>
               ),
               forceRender: true,
               children: (
-                <>
-                  <Text type="secondary" style={{ display: 'block', marginBottom: 12 }}>
-                    只列出有客戶的行政區；這些客戶不屬於任何群組，主任看不到
-                  </Text>
-                  {unassigned.length === 0 ? (
-                    <Empty
-                      image={Empty.PRESENTED_IMAGE_SIMPLE}
-                      description="所有有客戶的行政區都已分配"
-                    />
-                  ) : (
-                    <Collapse
-                      ghost
-                      defaultActiveKey={unassigned.map((u) => u.city)}
-                      items={unassigned.map((u) => ({
-                        key: u.city,
-                        label: `${u.city}（${u.items.length} 區・${u.customers} 位客戶）`,
-                        children: (
-                          <Space size={[0, 8]} wrap>
-                            {u.items.map((x) => (
-                              <Tag key={x.district}>
-                                {x.district} · {x.customers} 位
-                              </Tag>
-                            ))}
-                          </Space>
-                        ),
-                      }))}
-                    />
-                  )}
-                </>
+                <UnassignedAreas
+                  data={data}
+                  onNewGroup={(zoneId) => {
+                    setGroupDefaultZone(zoneId);
+                    setGroupEditing(null);
+                  }}
+                />
               ),
             },
           ]}

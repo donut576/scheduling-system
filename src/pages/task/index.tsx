@@ -29,12 +29,10 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import BaseTable, { type ColumnDef, type QueryResult } from '@/components/base/BaseTable';
 import TaskForm from '@/components/business/TaskForm';
-import ApprovalPage from '@/pages/approval';
 import { taskApi } from '@/api/task';
 import { useTaskList, useCreateTask, useUpdateTask } from '@/queries/useTaskQueries';
 import { useCustomerGroups } from '@/queries/useCustomerQueries';
 import { useTaskStore } from '@/stores/useTaskStore';
-import { usePermissionStore } from '@/stores/usePermissionStore';
 import { useUserStore } from '@/stores/useUserStore';
 import { isAddressInRegion, normalizeRegion } from '@/utils/regionMapping';
 import { isRealApi } from '@/utils/dataSource';
@@ -589,7 +587,6 @@ function buildActionColumn(
 function TaskPage() {
   const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
-  const hasPermission = usePermissionStore((state) => state.hasPermission);
   const user = useUserStore((state) => state.user);
   const isLeader = user?.role === 'LEADER';
 
@@ -979,13 +976,6 @@ function TaskPage() {
       label: t('task.list'),
       children: taskListContent,
     },
-    hasPermission('approval:view')
-      ? {
-          key: 'approval',
-          label: t('menu.approval'),
-          children: <ApprovalPage />,
-        }
-      : null,
   ].filter((item): item is Exclude<typeof item, null> => item !== null);
 
   const requestedTab = searchParams.get('tab') ?? 'tasks';

@@ -47,6 +47,15 @@ export interface RegionScopeGroup {
   updatedAt?: string;
 }
 
+/** 有客戶、但行政區沒被任何群組涵蓋的客戶 */
+export interface UnassignedCustomer {
+  id: string;
+  groupName: string;
+  branchName: string;
+  city: string;
+  district: string;
+}
+
 /** 轄區範圍頁的完整資料 */
 export interface RegionScopeData {
   zones: Zone[];
@@ -54,4 +63,6 @@ export interface RegionScopeData {
   people: RegionPerson[];
   /** 各行政區目前的客戶數（key 為「縣市|行政區」），用來找出有客戶卻沒被規劃到轄區的行政區 */
   customerCounts: Record<string, number>;
+  /** 未分配行政區的客戶清單（舊資料沒有這個欄位） */
+  unassignedCustomers?: UnassignedCustomer[];
 }

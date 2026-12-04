@@ -36,3 +36,4 @@ vite.config.js
 *.tar.gz
 before.txt
 after.txt
+backend/scripts/*.json

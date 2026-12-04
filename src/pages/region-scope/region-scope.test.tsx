@@ -44,17 +44,37 @@ describe('RegionScopePage', () => {
   it('只顯示有客戶卻沒被規劃到轄區的行政區', () => {
     render(<RegionScopePage />);
     expect(screen.getByText('有客戶但尚未分配的行政區')).toBeInTheDocument();
-    expect(screen.getByText('宜蘭縣（2 區・5 位客戶）')).toBeInTheDocument();
+    expect(screen.getByText('宜蘭縣 宜蘭市')).toBeInTheDocument();
+    expect(screen.getByText('宜蘭縣 羅東鎮')).toBeInTheDocument();
     // 已被群組涵蓋的縣市、沒有客戶的縣市都不會出現在這個區塊
-    expect(screen.queryByText(/^台中市（/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/^澎湖縣（/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(/^assign-btn-台中市\|/)).not.toBeInTheDocument();
+    expect(screen.queryByTestId(/^assign-btn-澎湖縣\|/)).not.toBeInTheDocument();
   });
 
   it('點「新增群組」會開啟編輯視窗', async () => {
     render(<RegionScopePage />);
+    // 新增按鈕在分頁列右側，依分頁顯示：先切到「群組」分頁
+    await userEvent.click(screen.getByRole('tab', { name: '群組' }));
     await userEvent.click(screen.getByTestId('add-group-btn'));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('新增群組')).toBeInTheDocument();
     expect(within(dialog).getByTestId('group-name-input')).toBeInTheDocument();
+  });
+
+  it('預設在「大區」分頁只有「新增大區」，「新增群組」要切到群組分頁才出現', async () => {
+    render(<RegionScopePage />);
+    expect(screen.getByTestId('add-zone-btn')).toBeInTheDocument();
+    expect(screen.queryByTestId('add-group-btn')).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('tab', { name: '群組' }));
+    expect(screen.queryByTestId('add-zone-btn')).not.toBeInTheDocument();
+    expect(screen.getByTestId('add-group-btn')).toBeInTheDocument();
+  });
+
+  it('未分配行政區按「加入群組」會開啟視窗，群組要先選大區', async () => {
+    render(<RegionScopePage />);
+    await userEvent.click(screen.getByTestId('assign-btn-宜蘭縣|宜蘭市'));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('宜蘭縣 宜蘭市')).toBeInTheDocument();
+    expect(within(dialog).getByText('請先選擇大區')).toBeInTheDocument();
   });
 });

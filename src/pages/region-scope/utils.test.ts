@@ -81,7 +81,7 @@ describe('region-scope utils', () => {
     const base = byName('北早');
     expect(validateGroup(groups, { ...base, name: ' ' }, false)).toBe('請輸入群組名稱');
     expect(validateGroup(groups, { ...base, name: '北晚' }, false)).toBe('已有相同名稱的群組');
-    expect(validateGroup(groups, { ...base, leaderIds: [] }, false)).toBe('請至少選擇一位主任');
+    expect(validateGroup(groups, { ...base, leaderIds: [] }, false)).toBeNull(); // 主任可以先不選
     expect(validateGroup(groups, base, false)).toBeNull();
   });
 

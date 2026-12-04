@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { FC, ReactNode } from 'react';
 import { Alert } from 'antd';
+import { mapApi } from '@/api/map';
+import { isRealApi } from '@/utils/dataSource';
 import { AdvancedMarker, APIProvider, InfoWindow, Map, useMap } from '@vis.gl/react-google-maps';
 import type { Customer } from '@/types/customer';
 
@@ -55,6 +57,45 @@ const CameraSync: FC<{ center?: { lat: number; lng: number }; zoom: number }> = 
   return null;
 };
 
+type MapLoadGate = 'checking' | 'allowed' | 'denied';
+
+/** 同一瞬間（例如 React 開發模式的重複掛載）只向後端登記一次，避免多算 */
+let recentReserve: { at: number; promise: Promise<boolean> } | null = null;
+const reserveMapLoad = (): Promise<boolean> => {
+  const now = Date.now();
+  if (recentReserve && now - recentReserve.at < 2000) return recentReserve.promise;
+  const promise = mapApi
+    .reserveLoad()
+    .then((res) => res.data.data.allowed !== false)
+    // 查不到用量（網路或後端暫時異常）時不擋地圖；最後一道防線是 Google Cloud 的配額上限
+    .catch(() => true);
+  recentReserve = { at: now, promise };
+  return promise;
+};
+
+/**
+ * 建立 Google 地圖前先向後端登記一次載入（每次建立 Map 物件算一次 Dynamic Maps 計費）。
+ * 後端回 allowed:false（本月已達上限）時回傳 denied，由畫面顯示說明而不載入地圖。
+ * 沒有金鑰或使用模擬資料時不檢查。
+ */
+const useMapLoadGate = (enabled: boolean): MapLoadGate => {
+  const needCheck = enabled && isRealApi;
+  const [gate, setGate] = useState<MapLoadGate>(needCheck ? 'checking' : 'allowed');
+
+  useEffect(() => {
+    if (!needCheck) return undefined;
+    let cancelled = false;
+    void reserveMapLoad().then((allowed) => {
+      if (!cancelled) setGate(allowed ? 'allowed' : 'denied');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [needCheck]);
+
+  return gate;
+};
+
 /**
  * MapView - 地圖檢視元件（Google Maps）
  *
@@ -82,6 +123,7 @@ const MapView: FC<MapViewProps> = ({
   const apiKey = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
   const mapId = (import.meta.env.VITE_GOOGLE_MAP_ID as string | undefined) || DEMO_MAP_ID;
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const gate = useMapLoadGate(Boolean(apiKey));
 
   // 僅保留具有效經緯度之客戶分店，缺少座標資料的分店不繪製標記
   const markers = customers.filter(
@@ -98,6 +140,24 @@ const MapView: FC<MapViewProps> = ({
           data-testid="map-missing-key"
           message="尚未設定 Google Maps 金鑰"
           description="請在 .env 設定 VITE_GOOGLE_MAPS_API_KEY（Maps JavaScript API 用的金鑰）後重新啟動。"
+        />
+      </div>
+    );
+  }
+
+  if (gate === 'checking') {
+    return <div data-testid="map-view" style={{ width: '100%', height: '100%', minHeight: 400 }} />;
+  }
+
+  if (gate === 'denied') {
+    return (
+      <div data-testid="map-view" style={{ width: '100%', height: '100%' }}>
+        <Alert
+          type="warning"
+          showIcon
+          data-testid="map-quota-exceeded"
+          message="本月地圖載入次數已達上限"
+          description="為避免產生費用，地圖暫停顯示，下個月自動恢復。如需繼續使用，請聯絡管理員。"
         />
       </div>
     );

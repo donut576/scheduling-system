@@ -29,7 +29,6 @@ const FULL_ROUTES_PATHS = [
   '/customer',
   '/employee',
   '/notification',
-  '/approval',
   '/pending-customer',
   '/region-scope',
   '/map',
