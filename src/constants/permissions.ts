@@ -119,7 +119,9 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
   STAFF: [
     PERMISSIONS.SCHEDULE_VIEW,
     PERMISSIONS.NOTIFICATION_VIEW,
-    PERMISSIONS.MAP_VIEW,
+    // 暫時關閉員工的地圖檢視權限，避免地圖 API 使用量暴增；
+    // 待取得 PE 同意後，取消下一行註解即可恢復（2026-12-08）
+    // PERMISSIONS.MAP_VIEW,
     PERMISSIONS.CUSTOMER_VIEW,
     PERMISSIONS.EMPLOYEE_VIEW,
     PERMISSIONS.EMPLOYEE_EDIT,

@@ -86,7 +86,9 @@ export const ROLE_PERMISSIONS = {
   STAFF: [
     'schedule:view',
     'notification:view',
-    'map:view',
+    // 暫時關閉員工的地圖檢視權限，避免地圖 API 使用量暴增；
+    // 待取得 PE 同意後，取消下一行註解即可恢復（2026-12-08）
+    // 'map:view',
     'customer:view',
     'employee:view',
     'employee:edit',
