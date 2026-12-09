@@ -56,6 +56,7 @@ import TimeSelect from '@/components/business/TimeSelect';
 import RecurrenceEditor from '@/components/business/RecurrenceEditor';
 import RecurrenceModifyScopeDialog from './RecurrenceModifyScope';
 import type { RecurrenceModifyScope } from './RecurrenceModifyScope';
+import AlertConfirmDialog from './AlertConfirmDialog';
 import QuickCreateCustomerModal from './QuickCreateCustomerModal';
 
 const { Text } = Typography;
@@ -122,6 +123,8 @@ const TaskForm: React.FC<TaskFormProps> = ({ mode, initialData, onSubmit, onCanc
   );
   const [showModifyScope, setShowModifyScope] = useState(false);
   const [pendingFormData, setPendingFormData] = useState<TaskFormData | null>(null);
+  const [showAlertConfirm, setShowAlertConfirm] = useState(false);
+  const [pendingAlertViolations, setPendingAlertViolations] = useState<string[]>([]);
   const [selectedGroupId, setSelectedGroupId] = useState<string | undefined>(initialData?.groupId);
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
   const [quickCreateIsNewGroup, setQuickCreateIsNewGroup] = useState(true);
@@ -621,6 +624,28 @@ const TaskForm: React.FC<TaskFormProps> = ({ mode, initialData, onSubmit, onCanc
     setPendingFormData(null);
   }, []);
 
+  // 排班警示確認：使用者確認後直接儲存（若為週期任務則接著詢問修改範圍）
+  const handleAlertConfirm = useCallback(() => {
+    setShowAlertConfirm(false);
+    setPendingAlertViolations([]);
+    if (!pendingFormData) return;
+
+    if (isRecurringTask) {
+      setShowModifyScope(true);
+      return;
+    }
+
+    submitFormData(pendingFormData);
+    setPendingFormData(null);
+  }, [pendingFormData, isRecurringTask, submitFormData]);
+
+  // 排班警示取消：返回表單修改，不儲存
+  const handleAlertCancel = useCallback(() => {
+    setShowAlertConfirm(false);
+    setPendingAlertViolations([]);
+    setPendingFormData(null);
+  }, []);
+
   // 表單送出處理：先執行前端警示規則預檢，有違規時顯示警告訊息後照常送出
   const handleFinish = useCallback(async () => {
     const formData = buildFormData();
@@ -661,10 +686,13 @@ const TaskForm: React.FC<TaskFormProps> = ({ mode, initialData, onSubmit, onCanc
 
       const result = runAlertChecks(formData, alertContext);
 
-      // 違規只提醒，不阻擋儲存（沒有特許／覆蓋流程）
+      // 有違規時彈出確認視窗，待使用者確認後才繼續送出（不再直接存檔）
       if (!result.isValid) {
         setStoreAlertResults(result);
-        message.warning(`排班警示：${result.violations.map((v) => v.message).join('；')}`);
+        setPendingFormData(formData);
+        setPendingAlertViolations(result.violations.map((v) => v.message));
+        setShowAlertConfirm(true);
+        return;
       }
     }
 
@@ -1247,6 +1275,14 @@ const TaskForm: React.FC<TaskFormProps> = ({ mode, initialData, onSubmit, onCanc
         open={showModifyScope}
         onConfirm={handleModifyScopeConfirm}
         onCancel={handleModifyScopeCancel}
+      />
+
+      {/* Alert Violation Confirm Dialog */}
+      <AlertConfirmDialog
+        open={showAlertConfirm}
+        violationMessages={pendingAlertViolations}
+        onConfirm={handleAlertConfirm}
+        onCancel={handleAlertCancel}
       />
 
       {/* Quick Create Customer Group & Branch Dialog */}

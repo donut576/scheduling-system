@@ -394,6 +394,8 @@ export default {
     confirmOverride: 'Confirm Override',
     noOverridePermission:
       'You do not have permission to override this violation. Please contact an authorized user.',
+    confirmProceed: 'Confirm and Save',
+    confirmBack: 'Back to Edit',
   },
   // 客戶資料管理相關文字
   customer: {

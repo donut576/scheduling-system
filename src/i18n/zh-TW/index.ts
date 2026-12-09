@@ -396,6 +396,8 @@ export default {
     overridePlaceholder: '請輸入特許原因說明',
     confirmOverride: '確認特許',
     noOverridePermission: '您無權限特許此違規，請聯繫授權人員處理。',
+    confirmProceed: '確認仍要儲存',
+    confirmBack: '返回修改',
   },
   // 客戶資料管理相關文字
   customer: {
