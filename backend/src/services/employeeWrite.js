@@ -7,13 +7,13 @@ import { LEAVE_TYPES, normalizeLeavePeriods, periodsFromDates } from './leaves.j
 
 const fail = (msg, details = null) => new AppError(422, ERROR_CODES.VALIDATION_ERROR, `資料驗證失敗：${msg}`, details);
 
-const POSITIONS = ['STAFF', 'CONTRACT_STAFF', 'LEADER', 'MANAGER', 'ADMIN_STAFF', 'OTHER'];
+const POSITIONS = ['STAFF', 'CONTRACT_STAFF', 'LEADER', 'MANAGER', 'ADMIN_STAFF', 'SYSADMIN', 'OTHER_STAFF'];
 // 組別依職位：主任可選多個組別（負責的組別，和「轄區範圍」頁的主任是同一份資料）；
-// 一般員工、約聘員工只有一個組別；副理管理的是「大區」（zoneIds），不屬於任何一組；行政、其他人員不屬於任何一組。
+// 一般員工、約聘員工只有一個組別；副理管理的是「大區」（zoneIds），不屬於任何一組；行政、system admin、其他員工不屬於任何一組。
 const MULTI_REGION_POSITIONS = ['LEADER'];
-const NO_REGION_POSITIONS = ['MANAGER', 'ADMIN_STAFF', 'OTHER'];
+const NO_REGION_POSITIONS = ['MANAGER', 'ADMIN_STAFF', 'SYSADMIN', 'OTHER_STAFF'];
 // 職位決定登入角色（權限）。只有管理員可以改職位，避免低權限者幫自己或別人升權。
-const ROLE_OF_POSITION = { STAFF: 'EMPLOYEE', CONTRACT_STAFF: 'EMPLOYEE', LEADER: 'LEADER', MANAGER: 'MANAGER', ADMIN_STAFF: 'ADMIN', OTHER: 'EMPLOYEE' };
+const ROLE_OF_POSITION = { STAFF: 'EMPLOYEE', CONTRACT_STAFF: 'EMPLOYEE', LEADER: 'LEADER', MANAGER: 'MANAGER', ADMIN_STAFF: 'ADMIN', SYSADMIN: 'SYSADMIN', OTHER_STAFF: 'OTHER_STAFF' };
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // 前端 EmployeeFormData 的欄位；多餘的欄位（area、groupName 等）會被丟掉

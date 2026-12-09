@@ -1,5 +1,5 @@
 // 角色預設權限：取自前端 src/constants/permissions.ts 的 ROLE_PERMISSIONS（PE 權限規則確認後需調整）
-// 角色代碼沿用前端：ADMIN / MANAGER(副理) / LEADER(主任) / STAFF(一般員工)
+// 角色代碼沿用前端：ADMIN / MANAGER(副理) / LEADER(主任) / STAFF(一般員工) / SYSADMIN(系統維運) / OTHER_STAFF(其他員工，全頁唯讀＋匯出)
 export const ROLE_PERMISSIONS = {
   ADMIN: [
     'task:view',
@@ -31,8 +31,20 @@ export const ROLE_PERMISSIONS = {
     'pending_customer:convert',
     'pending_customer:delete',
     'map:view',
+    'system:settings',
+  ],
+  SYSADMIN: [
     'system:audit',
     'system:settings',
+  ],
+  OTHER_STAFF: [
+    'task:view',
+    'schedule:view',
+    'customer:view',
+    'employee:view',
+    'notification:view',
+    'approval:view',
+    'pending_customer:view',
   ],
   MANAGER: [
     'schedule:view',

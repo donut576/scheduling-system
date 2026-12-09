@@ -13,7 +13,8 @@ export const POSITION_MAP: Record<PositionType, string> = {
   LEADER: '主任',
   MANAGER: '副理',
   ADMIN_STAFF: '行政',
-  OTHER: '其他人員',
+  SYSADMIN: 'System Admin',
+  OTHER_STAFF: '其他員工',
 };
 
 /** 職位下拉選單選項（由 POSITION_MAP 轉換而來） */
@@ -25,7 +26,12 @@ export const POSITION_OPTIONS: SelectOption[] = Object.entries(POSITION_MAP).map
 export const MULTI_GROUP_POSITIONS: PositionType[] = ['LEADER'];
 
 /** 不屬於任何組別的職位：副理改填「負責大區」，行政、其他人員什麼都不填 */
-export const NO_GROUP_POSITIONS: PositionType[] = ['MANAGER', 'ADMIN_STAFF', 'OTHER'];
+export const NO_GROUP_POSITIONS: PositionType[] = [
+  'MANAGER',
+  'ADMIN_STAFF',
+  'SYSADMIN',
+  'OTHER_STAFF',
+];
 
 /** 可被指派到現場任務的職位（一般員工、約聘員工；其他人員不排現場任務） */
 export const ASSIGNABLE_POSITIONS: PositionType[] = ['STAFF', 'CONTRACT_STAFF'];

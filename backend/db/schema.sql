@@ -472,3 +472,77 @@ CREATE TABLE audit_logs (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX idx_audit_target ON audit_logs(target_type, target_id);
+
+-- operation_logs／login_logs：SYSADMIN 專用系統紀錄（見 claude/SYSADMIN-系統紀錄規劃.md）。
+-- 只記寫入類操作與登入，只能新增；operation_logs 以觸發器擋掉 UPDATE/DELETE，連 ADMIN 也不能改或刪。
+CREATE TABLE operation_logs (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  started_at timestamptz NOT NULL DEFAULT now(),
+  finished_at timestamptz,
+  duration_ms integer,
+  operator_id bigint REFERENCES users(id),
+  operator_name text,
+  operator_role text,
+  action_type text NOT NULL CHECK (action_type IN ('CREATE','UPDATE','DELETE','EXPORT','IMPORT','PERMISSION_CHANGE')),
+  module text NOT NULL,
+  target_type text,
+  target_id text,
+  target_label text,
+  before_data jsonb,
+  after_data jsonb,
+  result text NOT NULL CHECK (result IN ('SUCCESS','FAILED','DENIED')),
+  error_message text,
+  request_method text,
+  request_path text,
+  status_code integer,
+  request_id text
+);
+CREATE INDEX idx_operation_logs_started ON operation_logs(started_at DESC);
+CREATE INDEX idx_operation_logs_operator ON operation_logs(operator_id, started_at DESC);
+CREATE INDEX idx_operation_logs_module ON operation_logs(module, started_at DESC);
+CREATE INDEX idx_operation_logs_request ON operation_logs(request_id);
+
+CREATE TABLE login_logs (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  user_id bigint REFERENCES users(id),
+  account text NOT NULL,
+  login_at timestamptz NOT NULL DEFAULT now(),
+  logout_at timestamptz,
+  session_id text,
+  result text NOT NULL CHECK (result IN ('SUCCESS','WRONG_PASSWORD','LOCKED','INACTIVE'))
+);
+CREATE INDEX idx_login_logs_user ON login_logs(user_id, login_at DESC);
+CREATE INDEX idx_login_logs_login_at ON login_logs(login_at DESC);
+
+CREATE OR REPLACE FUNCTION forbid_operation_log_mutation() RETURNS trigger AS $$
+BEGIN
+  RAISE EXCEPTION 'operation_logs 僅能新增，不可修改或刪除';
+END;
+$$ LANGUAGE plpgsql;
+CREATE TRIGGER trg_operation_logs_no_update BEFORE UPDATE ON operation_logs
+  FOR EACH ROW EXECUTE FUNCTION forbid_operation_log_mutation();
+CREATE TRIGGER trg_operation_logs_no_delete BEFORE DELETE ON operation_logs
+  FOR EACH ROW EXECUTE FUNCTION forbid_operation_log_mutation();
+
+CREATE OR REPLACE FUNCTION guard_login_log_update() RETURNS trigger AS $$
+BEGIN
+  IF OLD.logout_at IS NOT NULL THEN
+    RAISE EXCEPTION 'login_logs 的 logout_at 只能回填一次，不可再次修改';
+  END IF;
+  IF NEW.user_id IS DISTINCT FROM OLD.user_id OR NEW.account IS DISTINCT FROM OLD.account
+     OR NEW.login_at IS DISTINCT FROM OLD.login_at OR NEW.session_id IS DISTINCT FROM OLD.session_id
+     OR NEW.result IS DISTINCT FROM OLD.result OR NEW.logout_at IS NULL THEN
+    RAISE EXCEPTION 'login_logs 只能回填 logout_at，其他欄位不可修改';
+  END IF;
+  RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+CREATE TRIGGER trg_login_logs_guard_update BEFORE UPDATE ON login_logs
+  FOR EACH ROW EXECUTE FUNCTION guard_login_log_update();
+CREATE OR REPLACE FUNCTION forbid_login_log_delete() RETURNS trigger AS $$
+BEGIN
+  RAISE EXCEPTION 'login_logs 不可刪除';
+END;
+$$ LANGUAGE plpgsql;
+CREATE TRIGGER trg_login_logs_no_delete BEFORE DELETE ON login_logs
+  FOR EACH ROW EXECUTE FUNCTION forbid_login_log_delete();

@@ -52,7 +52,7 @@ export interface Employee {
 
 /** 員工職位類型 */
 export type PositionType =
-  'STAFF' | 'CONTRACT_STAFF' | 'LEADER' | 'MANAGER' | 'ADMIN_STAFF' | 'OTHER';
+  'STAFF' | 'CONTRACT_STAFF' | 'LEADER' | 'MANAGER' | 'ADMIN_STAFF' | 'SYSADMIN' | 'OTHER_STAFF';
 
 /** 員工持有的一張證照與有效期間（日期為 YYYY-MM-DD，null 代表沒有限制） */
 export interface LicenseDetail {

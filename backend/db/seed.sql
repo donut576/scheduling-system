@@ -2,8 +2,8 @@
 -- 注意：權限與角色對照取自前端現有設定，PE 的權限規則（SO、互看範圍）確認後需調整；群組與行政區對照見檔案最後。
 BEGIN;
 
-INSERT INTO roles (code, name) VALUES ('EMPLOYEE','員工'),('LEADER','主任'),('MANAGER','副理'),('ADMIN','系統管理員');
-INSERT INTO positions (code, name) VALUES ('STAFF','一般員工'),('CONTRACT_STAFF','約聘員工'),('LEADER','主任'),('MANAGER','副理'),('ADMIN_STAFF','行政'),('OTHER','其他人員');
+INSERT INTO roles (code, name) VALUES ('EMPLOYEE','員工'),('LEADER','主任'),('MANAGER','副理'),('ADMIN','系統管理員'),('SYSADMIN','System Admin'),('OTHER_STAFF','其他員工');
+INSERT INTO positions (code, name) VALUES ('STAFF','一般員工'),('CONTRACT_STAFF','約聘員工'),('LEADER','主任'),('MANAGER','副理'),('ADMIN_STAFF','行政'),('OTHER','其他人員'),('SYSADMIN','System Admin'),('OTHER_STAFF','其他員工');
 INSERT INTO shifts (name) VALUES ('早班'),('晚班');  -- 只有早班、晚班；依開始時間 18:00 分界（起訖時間待 PE 提供）
 INSERT INTO licenses (code, license_name) VALUES ('PROFESSIONAL','專技'),('PEST_CONTROL','施藥'),('FIRE_ANT','火蟻防治'),('SAFETY_6HR','一般安全衛生6小時'),('SAFETY_MANAGER_A','甲級勞安主管'),('SAFETY_MANAGER_B','乙級勞安主管'),('SAFETY_MANAGER_C','丙級勞安主管');
 INSERT INTO service_contents (code, name, is_internal) VALUES ('P','P',false),('R','R',false),('S','S',false),('NCS','NCS',false),('TERMITE','白蟻',false),('FIRE_ANT','火蟻',false),('BED_BUG','臭蟲',false),('VEHICLE_MAINTENANCE','車輛保養',false),('TRAINING','培訓',true),('OTHER','其他',false);  -- 內部標籤規則待 PE 確認，is_internal 暫定
@@ -37,16 +37,20 @@ INSERT INTO permissions (code, name) VALUES
   ('pending_customer:delete','待排任務：刪除'),
   ('map:view','地圖：檢視'),
   ('system:audit','系統：稽核'),
-  ('system:settings','系統：設定');
-  ('employee:reset_password','員工：重設密碼'),
-INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.code='ADMIN' AND p.code IN ('task:view','task:create','task:edit','task:delete','task:export','task:override_alert','schedule:view','schedule:edit','schedule:approve','customer:view','customer:create','customer:edit','customer:delete','employee:view','employee:create','employee:edit','employee:delete','employee:reset_password','employee:designate_leave','notification:view','notification:send','notification:manage_template','approval:view','approval:approve','pending_customer:view','pending_customer:create','pending_customer:convert','pending_customer:delete','map:view','system:audit','system:settings');
+  ('system:settings','系統：設定'),
+  ('employee:reset_password','員工：重設密碼');
+-- ADMIN（行政）：不含 system:audit —— 稽核紀錄只有 SYSADMIN 看得到
+INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.code='ADMIN' AND p.code IN ('task:view','task:create','task:edit','task:delete','task:export','task:override_alert','schedule:view','schedule:edit','schedule:approve','customer:view','customer:create','customer:edit','customer:delete','employee:view','employee:create','employee:edit','employee:delete','employee:reset_password','employee:designate_leave','notification:view','notification:send','notification:manage_template','approval:view','approval:approve','pending_customer:view','pending_customer:create','pending_customer:convert','pending_customer:delete','map:view','system:settings');
 INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.code='MANAGER' AND p.code IN ('schedule:view','schedule:approve','task:view','task:create','task:edit','task:export','task:override_alert','customer:view','customer:create','customer:edit','customer:delete','pending_customer:view','pending_customer:create','pending_customer:convert','pending_customer:delete','employee:view','employee:edit','employee:designate_leave','approval:view','approval:approve','notification:view','notification:send','notification:manage_template','map:view');
 INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.code='LEADER' AND p.code IN ('task:view','task:create','task:edit','task:export','task:override_alert','schedule:view','schedule:edit','customer:view','customer:create','customer:edit','customer:delete','pending_customer:view','pending_customer:create','pending_customer:convert','pending_customer:delete','employee:view','employee:designate_leave','approval:view','notification:view','notification:send','map:view');
 -- 暫時關閉員工(EMPLOYEE/STAFF)的地圖檢視權限，避免地圖 API 使用量暴增；
 -- 待取得 PE 同意後，把 'map:view' 加回下面的清單即可恢復（2026-12-08）
 INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.code='EMPLOYEE' AND p.code IN ('schedule:view','notification:view','customer:view','employee:view','employee:edit');
+-- SYSADMIN：系統維運專用角色，只管稽核紀錄與系統設定，不碰任務/客戶/員工業務資料
+INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.code='SYSADMIN' AND p.code IN ('system:audit','system:settings');
+-- OTHER_STAFF（其他員工）：所有頁面唯讀＋匯出，不能新增/編輯/刪除/核准；map:view 比照上面員工的暫時限制先不給
+INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.code='OTHER_STAFF' AND p.code IN ('task:view','schedule:view','customer:view','employee:view','notification:view','approval:view','pending_customer:view');
 INSERT INTO system_settings (key, value, description) VALUES ('notify_default_time','17:00','預設每日通知發送時間（主任沒有自己的設定時使用）');
-
 
 -- 群組（轄區）與行政區對照：PE 提供的新規則（2026-11）。中區、嘉義、南區各分早、晚班，行政區範圍相同，只有人員與主任不同。沒有列到的縣市、行政區，系統視為不存在。
 -- 林口區依指示只放桃區（桃一早、桃竹晚）。「東區」暫定為新竹市東區，待 PE 確認。

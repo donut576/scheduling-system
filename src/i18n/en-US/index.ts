@@ -570,7 +570,8 @@ export default {
       leader: 'Leader',
       manager: 'Manager',
       adminStaff: 'Admin',
-      other: 'Other',
+      sysadmin: 'System Admin',
+      otherStaff: 'Other Staff',
     },
     tags: {
       regular: 'Full-time',

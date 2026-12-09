@@ -566,7 +566,8 @@ export default {
       leader: '主任',
       manager: '副理',
       adminStaff: '行政',
-      other: '其他人員',
+      sysadmin: 'System Admin',
+      otherStaff: '其他員工',
     },
     tags: {
       regular: '正',

@@ -78,7 +78,8 @@ const getPositionLabel = (pos: string | undefined, t: (k: string) => string): st
     MANAGER: t('employee.positions.manager'),
     ADMIN_STAFF: t('employee.positions.adminStaff'),
     CONTRACT_STAFF: t('employee.positions.contractStaff'),
-    OTHER: t('employee.positions.other'),
+    SYSADMIN: t('employee.positions.sysadmin'),
+    OTHER_STAFF: t('employee.positions.otherStaff'),
   };
   return map[pos] ?? POSITION_MAP[pos as keyof typeof POSITION_MAP] ?? pos;
 };
@@ -730,15 +731,19 @@ const EmployeePage: FC = () => {
   );
 
   const localizedPositionOptions = useMemo(
-    () => [
-      { label: t('employee.positions.staff'), value: 'STAFF' },
-      { label: t('employee.positions.contractStaff'), value: 'CONTRACT_STAFF' },
-      { label: t('employee.positions.leader'), value: 'LEADER' },
-      { label: t('employee.positions.manager'), value: 'MANAGER' },
-      { label: t('employee.positions.adminStaff'), value: 'ADMIN_STAFF' },
-      { label: t('employee.positions.other'), value: 'OTHER' },
-    ],
-    [t],
+    () =>
+      [
+        { label: t('employee.positions.staff'), value: 'STAFF' },
+        { label: t('employee.positions.contractStaff'), value: 'CONTRACT_STAFF' },
+        { label: t('employee.positions.leader'), value: 'LEADER' },
+        { label: t('employee.positions.manager'), value: 'MANAGER' },
+        { label: t('employee.positions.adminStaff'), value: 'ADMIN_STAFF' },
+        { label: t('employee.positions.sysadmin'), value: 'SYSADMIN' },
+        { label: t('employee.positions.otherStaff'), value: 'OTHER_STAFF' },
+        // System Admin 這個職位只有登入者本身就是 SYSADMIN 時才看得到，
+        // 避免行政(ADMIN)在員工表單上把別人設成 System Admin
+      ].filter((opt) => opt.value !== 'SYSADMIN' || user?.role === 'SYSADMIN'),
+    [t, user?.role],
   );
 
   const localizedLicenseOptions = useMemo(

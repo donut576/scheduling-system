@@ -4,7 +4,8 @@ import { resolveScope } from './scopeResolve.js';
 // 讀出登入者的所屬群組、副理管的大區，再交給 resolveScope 決定可看、可改的群組。
 // 沒有員工編號（或找不到員工）的登入者什麼都看不到；管理員不查資料庫。
 const loadScope = async (user) => {
-  if (user.role === 'ADMIN') return { all: true };
+  // SYSADMIN（系統維運）、OTHER_STAFF（其他員工，全頁唯讀）本來就不屬於任何組別/大區，視為全區
+  if (['ADMIN', 'SYSADMIN', 'OTHER_STAFF'].includes(user.role)) return { all: true };
   if (!user.no) return { regionNames: [], dataRegionNames: [] };
   const [me, zones, regions] = await Promise.all([
     query(`SELECT u.id,
