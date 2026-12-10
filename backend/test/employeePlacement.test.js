@@ -61,7 +61,7 @@ test('主任：沒選組別不能建立；拿掉某組時，那組至少要留�
   const back = await updateEmployee(admin, e.id, { groupIds: [g2.id] });
   assert.deepEqual(back.groupIds, [g2.id]);
   await fails(updateEmployee(admin, e.id, { groupIds: [g1.id] }), /只剩這位主任/);
-  await fails(updateEmployee(admin, e.id, { position: 'OTHER' }), /只剩這位主任/);
+  await fails(updateEmployee(admin, e.id, { position: 'OTHER_STAFF' }), /只剩這位主任/);
 });
 
 test('轄區範圍頁改主任，員工資料的組別跟著同步', async () => {
@@ -89,13 +89,13 @@ test('副理：不屬於任何組別，改選負責的大區（只有管理員�
 });
 
 test('行政、其他人員：不屬於任何組別；改職位時組別與大區一併清掉', async () => {
-  for (const position of ['ADMIN_STAFF', 'OTHER']) {
+  for (const position of ['ADMIN_STAFF', 'OTHER_STAFF']) {
     const e = await createEmployee(admin, body({ position, groupId: g1.id, zoneIds: [zone.id] }));
     assert.deepEqual(e.groupIds, []);
     assert.deepEqual(e.zoneIds, []);
   }
   const m = await createEmployee(admin, body({ position: 'MANAGER', zoneIds: [zone.id] }));
-  const o = await updateEmployee(admin, m.id, { position: 'OTHER' });
+  const o = await updateEmployee(admin, m.id, { position: 'OTHER_STAFF' });
   assert.deepEqual(o.zoneIds, []);
   assert.deepEqual((await rs.getRegionScope()).zones.find((z) => z.id === zone.id).managerIds, []);
   const s = await createEmployee(admin, body({ groupId: g1.id }));
