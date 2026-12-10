@@ -947,7 +947,6 @@ const TaskForm: React.FC<TaskFormProps> = ({ mode, initialData, onSubmit, onCanc
               <Form.Item
                 name="date"
                 label={t('task.date')}
-                extra={t('task.dateExtra')}
                 rules={[
                   {
                     validator: (_, value) => {
@@ -981,6 +980,12 @@ const TaskForm: React.FC<TaskFormProps> = ({ mode, initialData, onSubmit, onCanc
                   aria-label={t('task.taskDate')}
                 />
               </Form.Item>
+              <Text
+                type="secondary"
+                style={{ display: 'block', marginTop: -8, marginBottom: 12, fontSize: 12 }}
+              >
+                {t('task.dateExtra')}
+              </Text>
 
               {!isFlexible && (
                 <>

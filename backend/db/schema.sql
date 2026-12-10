@@ -256,6 +256,7 @@ CREATE TABLE recurrence_series (  -- 循環任務母規則（由後端展開成�
   end_type text NOT NULL CHECK (end_type IN ('never','date','count')),
   end_date date,
   end_count int,
+  template_body jsonb,  -- 'never' 系列用：建立當下送出的任務內容，排程工作靠這個自動延續
   created_by bigint REFERENCES users(id),
   created_at timestamptz NOT NULL DEFAULT now()
 );

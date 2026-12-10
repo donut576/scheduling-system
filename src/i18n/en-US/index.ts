@@ -648,6 +648,12 @@ export default {
     endByCount: '{{n}} times in total',
     nextOccurrences: 'Preview: next {{n}} dates',
     needDate: 'Select a date first to preview the schedule',
+    limitHint:
+      'The end date can be at most 2 years after the start date. For months without the chosen day (e.g. the 31st), the last day of that month is used instead.',
+    countHint:
+      'Up to 104 occurrences in total. For months without the chosen day (e.g. the 31st), the last day of that month is used instead.',
+    neverHint:
+      'The system will keep scheduling future occurrences automatically until you manually stop this recurring task. For months without the chosen day (e.g. the 31st), the last day of that month is used instead.',
     holiday: 'Public holiday',
   },
   // 通知管理（發送、範本、通知中心）相關文字
