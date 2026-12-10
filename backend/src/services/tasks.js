@@ -23,7 +23,7 @@ const LIST_SCHEMA = {
 const likeEscape = (s) => s.replace(/[\\%_]/g, (m) => `\\${m}`);
 
 // 組出 WHERE 條件。全部用參數（$1、$2…），使用者輸入不會直接進 SQL 字串。
-export const buildTaskFilter = (filters, scope, { onlyScheduled = false, user = null } = {}) => {
+export const buildTaskFilter = (filters, scope, { onlyScheduled = false, user = null, hideCancelledFromNonAdmin = false } = {}) => {
   const where = [];
   const values = [];
   const add = (sql, v) => { values.push(v); where.push(sql.replace('?', `$${values.length}`)); };
@@ -33,6 +33,8 @@ export const buildTaskFilter = (filters, scope, { onlyScheduled = false, user = 
     const mine = taskAssignedToMe(user, values);
     where.push(mine ? `(${sc} OR ${mine})` : sc);
   }
+  // 已取消的任務只有 SYSADMIN 看得到；只套用在任務列表頁（listTasks），不影響單筆查詢／寫入後的回傳
+  if (hideCancelledFromNonAdmin && (!user || user.role !== 'SYSADMIN')) where.push("t.status <> 'CANCELLED'");
   if (onlyScheduled) where.push("t.status NOT IN ('UNSCHEDULED', 'CANCELLED', 'PENDING_APPROVAL')");
   if (filters.keyword) {
     values.push(`%${likeEscape(filters.keyword)}%`);
@@ -165,7 +167,7 @@ export const listTasks = async (user, rawQuery) => {
   const filters = validate(rawQuery, LIST_SCHEMA);
   const paging = parsePaging(rawQuery);
   const scope = await getScope(user);
-  const { whereSql, values } = buildTaskFilter(filters, scope, { onlyScheduled: !hasPermission(user, 'task:view'), user });
+  const { whereSql, values } = buildTaskFilter(filters, scope, { onlyScheduled: !hasPermission(user, 'task:view'), user, hideCancelledFromNonAdmin: true });
   const n = values.length;
   const sql = `${BASE_SELECT} ${whereSql} ${ORDER_SQL} LIMIT $${n + 1} OFFSET $${n + 2}`;
   const countSql = `SELECT count(*)::int AS total FROM tasks t

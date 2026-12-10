@@ -802,7 +802,9 @@ function TaskPage() {
     const statusOptions = [
       { label: t('task.statusScheduled'), value: 'SCHEDULED' },
       { label: t('task.statusUnscheduled'), value: 'UNSCHEDULED' },
-      { label: t('task.statusCancelled'), value: 'CANCELLED' },
+      ...(user?.role === 'SYSADMIN'
+        ? [{ label: t('task.statusCancelled'), value: 'CANCELLED' }]
+        : []),
     ];
 
     const statusTitle = (
@@ -880,6 +882,7 @@ function TaskPage() {
     handleStatusFilter,
     t,
     token,
+    user?.role,
   ]);
 
   const rowClassName = useCallback((record: Task) => {

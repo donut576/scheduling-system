@@ -183,7 +183,7 @@ export default {
     esr: 'ESR',
     overnight: '跨日',
     isMakeup: '改期補做',
-    isMakeupHint: '此任務為過去未施作或改期之補做排程',
+    isMakeupHint: '此任務延至下個月（含）以後才需要開啟',
     originalDate: '原預定日期',
     originalDatePlaceholder: '請選擇原預定施作日期',
     makeupReason: '補做原因說明',

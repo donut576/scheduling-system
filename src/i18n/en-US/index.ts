@@ -179,7 +179,7 @@ export default {
     esr: 'ESR',
     overnight: 'Overnight',
     isMakeup: 'Make-up Task',
-    isMakeupHint: 'This task is a rescheduled or makeup task for previous work',
+    isMakeupHint: 'Only needed when this task is pushed to next month or later',
     originalDate: 'Original Date',
     originalDatePlaceholder: 'Select original scheduled date',
     makeupReason: 'Make-up Reason',
