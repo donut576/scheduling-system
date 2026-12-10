@@ -104,7 +104,13 @@ export const recordTaskChange = async (q, taskId, before) => {
   const events = diffTaskChanges(before, after);
   if (events.length === 0) return [];
   // 取消時施作同仁仍在任務上，所以用改完的狀態即可；員工被換掉時，新舊同仁都納入判斷
-  const regionId = await regionOfTask(q, after.branchId, { ...after, assignees: [...after.assignees, ...(before?.assignees ?? [])] });
+  // 同一個任務的新增／修改／取消要固定分到同一個轄區，合併寄信才能互相抵銷（例如同一天先新增又取消）。
+  // 如果客戶行政區歸屬或施作同仁的群組在任務存續期間被改動，現場重算會跟之前的異動算出不同轄區，
+  // 導致新增、取消被拆到不同批次分開處理、各自寄出，變成「取消了還是收到信」。
+  const prevRegion = await q('SELECT region_id FROM notification_changes WHERE task_id = $1::bigint ORDER BY id DESC LIMIT 1', [taskId]);
+  const regionId = prevRegion.rows.length > 0
+    ? prevRegion.rows[0].region_id
+    : await regionOfTask(q, after.branchId, { ...after, assignees: [...after.assignees, ...(before?.assignees ?? [])] });
   const changeDate = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
   for (const e of events) {
     // eslint-disable-next-line no-await-in-loop
