@@ -29,9 +29,11 @@ import { usePermissionStore } from '@/stores/usePermissionStore';
 import { LICENSE_TYPE_MAP } from '@/constants/licenseTypes';
 import { getGroupColor } from '@/utils/groupColor';
 import { checkCustomerDuplicate } from '@/utils/customerValidation';
-import CityDistrictFields, { AddressHint } from '@/components/business/CityDistrictFields';
+import AddressField from '@/components/business/CityDistrictFields';
+import NotifyEmailsField from '@/components/business/NotifyEmailsField';
+import { parseEmailList } from '@/utils/emailList';
 import type { CustomerListParams, CustomerFormData } from '@/api/customer';
-import type { Customer } from '@/types/customer';
+import type { BackupContact, Customer } from '@/types/customer';
 import type { PaginatedResponse } from '@/types/common';
 
 const { TextArea } = Input;
@@ -45,6 +47,103 @@ const { TextArea } = Input;
 
 const DEFAULT_FILTERS: CustomerListParams = { page: 1, pageSize: 18 };
 
+/** 表單欄位：備用窗口只有一位（backup）；通知信箱用整段文字輸入（notifyEmailsText），送出時再整理成陣列 */
+type CustomerFormValues = CustomerFormData & {
+  backup?: Partial<BackupContact>;
+  notifyEmailsText?: string;
+};
+
+/** 證照限制下拉選項的代碼：無、需專技、需一般安全衛生6小時、其他（可複選，「無」不能和其他並存） */
+type LicenseRestriction = 'NONE' | 'PROFESSIONAL' | 'SAFETY_6HR' | 'CUSTOM';
+
+/** 後端傳來的客戶資料 → 證照限制（複選）的代碼清單；空清單代表「無」 */
+function restrictionsOf(record: Customer): LicenseRestriction[] {
+  if (record.licenseRestrictions) {
+    return record.licenseRestrictions.filter((x): x is LicenseRestriction => x !== 'NONE');
+  }
+  // 後端沒回 licenseRestrictions（舊資料、示範資料）時，用所需證照與說明推算
+  const licenses = record.requiredLicenses ?? [];
+  const list: LicenseRestriction[] = [];
+  if (licenses.includes('PROFESSIONAL')) list.push('PROFESSIONAL');
+  if (licenses.includes('SAFETY_6HR')) list.push('SAFETY_6HR');
+  if (
+    record.licenseRestrictionNote ||
+    licenses.some((lic) => lic !== 'PROFESSIONAL' && lic !== 'SAFETY_6HR')
+  ) {
+    list.push('CUSTOM');
+  }
+  return list;
+}
+
+/** 「其他」的說明文字：優先用填寫的說明，沒有就列出要求的證照名稱 */
+function customRestrictionText(record: Customer, t: (key: string) => string): string {
+  return (
+    record.licenseRestrictionNote ||
+    (record.requiredLicenses ?? [])
+      .filter((lic) => lic !== 'PROFESSIONAL' && lic !== 'SAFETY_6HR')
+      .map((lic) => LICENSE_TYPE_MAP[lic] ?? lic)
+      .join('、') ||
+    t('customer.licenseCustom')
+  );
+}
+
+/** 單一證照限制的顯示文字與標籤顏色 */
+function restrictionText(
+  record: Customer,
+  code: LicenseRestriction,
+  t: (key: string) => string,
+): { text: string; color?: string } {
+  switch (code) {
+    case 'PROFESSIONAL':
+      return { text: t('customer.licenseProfessional'), color: 'purple' };
+    case 'SAFETY_6HR':
+      return { text: t('customer.licenseSafety6hr'), color: 'blue' };
+    case 'CUSTOM':
+      return { text: customRestrictionText(record, t), color: 'orange' };
+    default:
+      return { text: t('customer.licenseNone') };
+  }
+}
+
+/** 證照限制的顯示文字（匯出用，多項以「、」分隔） */
+function restrictionLabel(record: Customer, t: (key: string) => string): string {
+  const list = restrictionsOf(record);
+  if (list.length === 0) return t('customer.licenseNone');
+  return list.map((code) => restrictionText(record, code, t).text).join('、');
+}
+
+/** 證照限制的標籤（列表、卡片共用；複選時並排顯示） */
+function renderRestrictionTag(record: Customer, t: (key: string) => string) {
+  const list = restrictionsOf(record);
+  if (list.length === 0) return <Tag>{t('customer.licenseNone')}</Tag>;
+  return (
+    <>
+      {list.map((code) => {
+        const { text, color } = restrictionText(record, code, t);
+        return (
+          <Tag key={code} color={color}>
+            {text}
+          </Tag>
+        );
+      })}
+    </>
+  );
+}
+
+/** 備用窗口清單（新格式 backups；後端若只回舊的單一欄位，也當成一位） */
+function backupsOf(record: Customer): BackupContact[] {
+  if (record.backups && record.backups.length > 0) return record.backups;
+  if (record.backupName) {
+    return [
+      { name: record.backupName, phone: record.backupPhone ?? '', email: record.backupEmail ?? '' },
+    ];
+  }
+  return [];
+}
+
+/** 一位備用窗口的顯示文字：姓名 電話／手機 */
+const backupText = (b: BackupContact) => `${b.name} ${b.phone ?? ''}`.trim();
+
 /**
  * 行動裝置（< 768px）卡片檢視渲染函式。
  *
@@ -56,9 +155,8 @@ function renderCustomerCard(
   t: (key: string) => string,
   canDelete = true,
 ) {
-  const hasPest = (record.requiredLicenses ?? []).includes('PEST_CONTROL');
-  const hasProf = (record.requiredLicenses ?? []).includes('PROFESSIONAL');
   const avatarColor = getGroupColor(record.regions?.[0] ?? record.groupId ?? record.groupName);
+  const notifyCount = record.notifyEmails?.length ?? 0;
 
   return (
     <Card
@@ -98,26 +196,25 @@ function renderCustomerCard(
         <div className="management-card-info">
           <div>{`${t('customer.contactName')}：${record.contactName}`}</div>
           <div>{`${t('customer.contactPhoneShort')}：${record.contactPhone}`}</div>
+          {record.contactMobile && (
+            <div>{`${t('customer.contactMobile')}：${record.contactMobile}`}</div>
+          )}
           {record.contactEmail && (
             <div>{`${t('customer.contactEmail')}：${record.contactEmail}`}</div>
           )}
-          {record.backupName && (
+          {backupsOf(record).map((b, i) => (
+            <div key={`${b.name}-${i}`}>{`${t('customer.backupContact')}：${backupText(b)}`}</div>
+          ))}
+          {notifyCount > 0 && (
             <div>
-              {`${t('customer.backupContact')}：${record.backupName} ${record.backupPhone ?? ''}`.trim()}
+              {t('customer.notifyEmails')}：
+              {t('customer.notifyEmailsCount').replace('{{count}}', String(notifyCount))}
             </div>
           )}
 
           <div style={{ marginTop: 4 }}>
             <span>{t('customer.requiredLicenses')}：</span>
-            {hasPest ? (
-              <Tag color="blue">{t('customer.licensePestControl')}</Tag>
-            ) : hasProf ? (
-              <Tag color="purple">{t('customer.licenseProfessional')}</Tag>
-            ) : record.licenseRestrictionNote ? (
-              <Tag color="orange">{record.licenseRestrictionNote}</Tag>
-            ) : (
-              <Tag>{t('customer.licenseNone')}</Tag>
-            )}
+            {renderRestrictionTag(record, t)}
           </div>
           <div
             style={{ marginTop: 6, paddingTop: 6, borderTop: '1px dashed #f0f0f0' }}
@@ -153,14 +250,13 @@ const CustomerPage: FC = () => {
   });
   const [modalOpen, setModalOpen] = useState(false);
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
-  const [form] = Form.useForm<CustomerFormData>();
-  const backupRequired = (messageKey: string) => ({
+  const [form] = Form.useForm<CustomerFormValues>();
+  // 備用窗口（只有一位）：只要填了其中一欄，姓名、電話／手機、信箱就都要填；整位留白會在送出時略過
+  const backupItemRequired = (messageKey: string) => ({
     validator: (_rule: unknown, value?: string) => {
-      const v = form.getFieldsValue(['backupName', 'backupPhone', 'backupEmail']) as Record<
-        string,
-        string | undefined
-      >;
-      const anyFilled = Object.values(v).some((x) => x && x.trim());
+      const item = form.getFieldValue('backup') as Partial<BackupContact> | undefined;
+      const anyFilled =
+        !!item && Object.values(item).some((x) => typeof x === 'string' && x.trim());
       if (anyFilled && !(value && value.trim())) return Promise.reject(new Error(t(messageKey)));
       return Promise.resolve();
     },
@@ -259,28 +355,19 @@ const CustomerPage: FC = () => {
     (record: Customer) => {
       setEditingCustomer(record);
 
-      let licenseRestriction = 'NONE';
-      if ((record.requiredLicenses ?? []).includes('PEST_CONTROL')) {
-        licenseRestriction = 'PEST_CONTROL';
-      } else if ((record.requiredLicenses ?? []).includes('PROFESSIONAL')) {
-        licenseRestriction = 'PROFESSIONAL';
-      } else if (record.licenseRestrictionNote) {
-        licenseRestriction = 'CUSTOM';
-      }
+      const licenseRestrictions = restrictionsOf(record);
 
       form.setFieldsValue({
         groupName: record.groupName,
         branchName: record.branchName,
-        city: record.city,
-        district: record.district,
         address: record.address,
         contactName: record.contactName,
         contactPhone: record.contactPhone,
+        contactMobile: record.contactMobile,
         contactEmail: record.contactEmail,
-        backupName: record.backupName,
-        backupPhone: record.backupPhone,
-        backupEmail: record.backupEmail,
-        licenseRestriction,
+        backup: backupsOf(record)[0],
+        notifyEmailsText: (record.notifyEmails ?? []).join('\n'),
+        licenseRestrictions,
         licenseRestrictionNote: record.licenseRestrictionNote,
         remarks: record.remarks,
       });
@@ -296,14 +383,26 @@ const CustomerPage: FC = () => {
     form.resetFields();
   }, [form]);
 
+  // 客戶所在地區還沒分配到任何群組：存成功了，但提醒去轄區範圍新增
+  const warnIfUnassigned = (c?: Customer) => {
+    if (c && Array.isArray(c.regions) && c.regions.length === 0) {
+      message.warning(
+        `${c.city ?? ''}${c.district ?? ''}尚未分配到任何群組，請管理員到「轄區範圍」新增，客戶才會歸屬到群組`,
+        6,
+      );
+    }
+  };
+
   const submitCustomer = useCallback(
     async (payload: CustomerFormData) => {
       if (editingCustomer) {
-        await updateMutation.mutateAsync({ id: editingCustomer.id, data: payload });
+        const updated = await updateMutation.mutateAsync({ id: editingCustomer.id, data: payload });
         message.success(t('customer.updateSuccess'));
+        warnIfUnassigned(updated);
       } else {
-        await createMutation.mutateAsync(payload);
+        const created = await createMutation.mutateAsync(payload);
         message.success(t('customer.createSuccess'));
+        warnIfUnassigned(created);
       }
 
       setModalOpen(false);
@@ -317,29 +416,38 @@ const CustomerPage: FC = () => {
   const handleModalOk = useCallback(async () => {
     const values = await form.validateFields();
 
-    let requiredLicenses: string[] = [];
-    if (values.licenseRestriction === 'PEST_CONTROL') {
-      requiredLicenses = ['PEST_CONTROL'];
-    } else if (values.licenseRestriction === 'PROFESSIONAL') {
-      requiredLicenses = ['PROFESSIONAL'];
-    }
+    const licenseRestrictions = ((values.licenseRestrictions ?? []) as string[]).filter(
+      (x) => x !== 'NONE',
+    );
+    const requiredLicenses = licenseRestrictions.filter(
+      (x) => x === 'PROFESSIONAL' || x === 'SAFETY_6HR',
+    );
+
+    // 備用窗口（只有一位）：去掉空白，整位留白就略過
+    const backup = {
+      name: (values.backup?.name ?? '').trim(),
+      phone: (values.backup?.phone ?? '').trim(),
+      email: (values.backup?.email ?? '').trim(),
+    };
+    const backups = backup.name || backup.phone || backup.email ? [backup] : [];
+    // 通知信箱：整理成不重複、小寫的清單
+    const notifyEmails = parseEmailList(values.notifyEmailsText).valid;
 
     const payload: CustomerFormData = {
       groupName: values.groupName.trim(),
       branchName: (values.branchName ?? '').trim(),
-      city: values.city || undefined,
-      district: values.district || undefined,
       address: values.address.trim(),
       contactName: values.contactName.trim(),
       contactPhone: values.contactPhone.trim(),
+      contactMobile: (values.contactMobile ?? '').trim(),
       contactEmail: (values.contactEmail ?? '').trim(),
-      backupName: (values.backupName ?? '').trim(),
-      backupPhone: (values.backupPhone ?? '').trim(),
-      backupEmail: (values.backupEmail ?? '').trim(),
+      backups,
+      notifyEmails,
       requiredLicenses,
-      licenseRestriction: values.licenseRestriction,
-      licenseRestrictionNote:
-        values.licenseRestriction === 'CUSTOM' ? values.licenseRestrictionNote?.trim() : undefined,
+      licenseRestrictions,
+      licenseRestrictionNote: licenseRestrictions.includes('CUSTOM')
+        ? values.licenseRestrictionNote?.trim()
+        : undefined,
       remarks: values.remarks?.trim(),
     };
 
@@ -424,41 +532,59 @@ const CustomerPage: FC = () => {
       exportKey: 'contactPhone',
     },
     {
+      title: t('customer.contactMobile'),
+      dataIndex: 'contactMobile',
+      key: 'contactMobile',
+      width: 120,
+      render: (_value, record) => record.contactMobile || '-',
+      exportHeader: t('customer.contactMobile'),
+      exportKey: 'contactMobile',
+    },
+    {
       title: t('customer.backupContact'),
       key: 'backupContact',
-      width: 160,
-      render: (_value, record) =>
-        record.backupName ? `${record.backupName} ${record.backupPhone ?? ''}`.trim() : '-',
+      width: 180,
+      render: (_value, record) => {
+        const list = backupsOf(record);
+        if (list.length === 0) return '-';
+        return (
+          <>
+            {list.map((b, i) => (
+              <div key={`${b.name}-${i}`}>{backupText(b)}</div>
+            ))}
+          </>
+        );
+      },
       exportHeader: t('customer.backupContact'),
-      exportKey: (record) =>
-        record.backupName ? `${record.backupName} ${record.backupPhone ?? ''}`.trim() : '',
+      exportKey: (record) => backupsOf(record).map(backupText).join('；'),
+    },
+    {
+      title: t('customer.notifyEmails'),
+      key: 'notifyEmails',
+      width: 160,
+      render: (_value, record) => {
+        const list = record.notifyEmails ?? [];
+        if (list.length === 0) return '-';
+        return (
+          <span title={list.join('\n')}>
+            {t('customer.notifyEmailsCount', { count: list.length })}
+          </span>
+        );
+      },
+      exportHeader: t('customer.notifyEmails'),
+      exportKey: (record) => (record.notifyEmails ?? []).join('；'),
     },
     {
       title: t('customer.requiredLicenses'),
       key: 'requiredLicenses',
       width: 220,
-      render: (_value, record) => {
-        const hasPest = (record.requiredLicenses ?? []).includes('PEST_CONTROL');
-        const hasProf = (record.requiredLicenses ?? []).includes('PROFESSIONAL');
-        return (
-          <Space size={[4, 4]} wrap>
-            {hasPest ? (
-              <Tag color="blue">{t('customer.licensePestControl')}</Tag>
-            ) : hasProf ? (
-              <Tag color="purple">{t('customer.licenseProfessional')}</Tag>
-            ) : record.licenseRestrictionNote ? (
-              <Tag color="orange">{record.licenseRestrictionNote}</Tag>
-            ) : (
-              <Tag>{t('customer.licenseNone')}</Tag>
-            )}
-          </Space>
-        );
-      },
+      render: (_value, record) => (
+        <Space size={[4, 4]} wrap>
+          {renderRestrictionTag(record, t)}
+        </Space>
+      ),
       exportHeader: t('customer.requiredLicenses'),
-      exportKey: (record) =>
-        record.licenseRestrictionNote ||
-        (record.requiredLicenses ?? []).map((lic) => LICENSE_TYPE_MAP[lic] ?? lic).join(', ') ||
-        t('customer.licenseNone'),
+      exportKey: (record) => restrictionLabel(record, t),
     },
     {
       title: t('customer.remarks'),
@@ -599,15 +725,11 @@ const CustomerPage: FC = () => {
           >
             <Input placeholder={t('customer.branchNamePlaceholder')} />
           </Form.Item>
-          <CityDistrictFields />
-          <Form.Item
-            name="address"
+          <AddressField
             label={t('customer.address')}
-            rules={[{ required: true, message: t('customer.addressRequired') }]}
-            extra={<AddressHint />}
-          >
-            <Input placeholder={t('customer.addressPlaceholder')} />
-          </Form.Item>
+            requiredMessage={t('customer.addressRequired')}
+            placeholder={t('customer.addressPlaceholder')}
+          />
           <Form.Item
             name="contactName"
             label={t('customer.contactName')}
@@ -621,6 +743,9 @@ const CustomerPage: FC = () => {
             rules={[{ required: true, message: t('customer.contactPhoneRequired') }]}
           >
             <Input placeholder={t('customer.contactPhonePlaceholder')} />
+          </Form.Item>
+          <Form.Item name="contactMobile" label={t('customer.contactMobile')}>
+            <Input placeholder={t('customer.contactMobilePlaceholder')} />
           </Form.Item>
           <Form.Item
             name="contactEmail"
@@ -647,45 +772,65 @@ const CustomerPage: FC = () => {
               </span>
             </div>
             <Form.Item
-              name="backupName"
+              name={['backup', 'name']}
               label={t('customer.backupName')}
-              dependencies={['backupPhone', 'backupEmail']}
-              rules={[backupRequired('customer.backupNameRequired')]}
+              dependencies={[
+                ['backup', 'phone'],
+                ['backup', 'email'],
+              ]}
+              rules={[backupItemRequired('customer.backupNameRequired')]}
             >
               <Input placeholder={t('customer.backupNamePlaceholder')} />
             </Form.Item>
             <Form.Item
-              name="backupPhone"
+              name={['backup', 'phone']}
               label={t('customer.backupPhone')}
-              dependencies={['backupName', 'backupEmail']}
-              rules={[backupRequired('customer.backupPhoneRequired')]}
+              dependencies={[
+                ['backup', 'name'],
+                ['backup', 'email'],
+              ]}
+              rules={[backupItemRequired('customer.backupPhoneRequired')]}
             >
               <Input placeholder={t('customer.backupPhonePlaceholder')} />
             </Form.Item>
             <Form.Item
-              name="backupEmail"
+              name={['backup', 'email']}
               label={t('customer.backupEmail')}
-              dependencies={['backupName', 'backupPhone']}
+              dependencies={[
+                ['backup', 'name'],
+                ['backup', 'phone'],
+              ]}
               rules={[
-                backupRequired('customer.backupEmailRequired'),
+                backupItemRequired('customer.backupEmailRequired'),
                 { type: 'email', message: t('customer.contactEmailInvalid') },
               ]}
-              extra={t('customer.backupContactHint')}
             >
               <Input placeholder={t('customer.backupEmailPlaceholder')} />
             </Form.Item>
+            <div style={{ fontSize: 12, opacity: 0.65 }}>{t('customer.backupContactHint')}</div>
           </div>
+          <NotifyEmailsField />
           <Form.Item
-            name="licenseRestriction"
+            name="licenseRestrictions"
             label={t('customer.requiredLicenses')}
-            initialValue="NONE"
+            initialValue={[]}
+            // 「無」和其他選項不能並存：選了「無」就清掉其他，選了其他就拿掉「無」
+            getValueFromEvent={(next: string[]) => {
+              if (next.includes('NONE') && next.length > 1) {
+                const prev: string[] = form.getFieldValue('licenseRestrictions') ?? [];
+                return prev.includes('NONE') ? next.filter((x) => x !== 'NONE') : ['NONE'];
+              }
+              return next;
+            }}
           >
             <Select
+              mode="multiple"
+              allowClear
               placeholder={t('customer.licenseRestrictionPlaceholder')}
               options={[
                 { label: t('customer.licenseNone'), value: 'NONE' },
-                { label: t('customer.licensePestControl'), value: 'PEST_CONTROL' },
                 { label: t('customer.licenseProfessional'), value: 'PROFESSIONAL' },
+                { label: t('customer.licenseSafety6hr'), value: 'SAFETY_6HR' },
                 { label: t('customer.licenseCustom'), value: 'CUSTOM' },
               ]}
             />
@@ -693,11 +838,11 @@ const CustomerPage: FC = () => {
           <Form.Item
             noStyle
             shouldUpdate={(prevValues, currentValues) =>
-              prevValues.licenseRestriction !== currentValues.licenseRestriction
+              prevValues.licenseRestrictions !== currentValues.licenseRestrictions
             }
           >
             {({ getFieldValue }) =>
-              getFieldValue('licenseRestriction') === 'CUSTOM' ? (
+              ((getFieldValue('licenseRestrictions') ?? []) as string[]).includes('CUSTOM') ? (
                 <Form.Item
                   name="licenseRestrictionNote"
                   label={t('customer.licenseRestrictionNote')}

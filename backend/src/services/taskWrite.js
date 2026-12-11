@@ -182,9 +182,9 @@ const createRecurringTx = async (q, user, scope, raw) => {
   const { rule, dates } = expandRecurrence(rest.date, recurrence);
   const by = await currentUserId(q, user);
   const days = rule.frequency === 'weekly' ? [rule.dayOfWeek] : null;
-  const series = await q(`INSERT INTO recurrence_series (frequency, interval_n, days_of_week, day_of_month, end_type, end_date, end_count, created_by)
-    VALUES ($1, $2, $3::smallint[], $4, $5, $6::date, $7, $8::bigint) RETURNING id`,
-  [rule.frequency, rule.interval, days, rule.dayOfMonth ?? null, rule.endType, rule.endDate ?? null, rule.endCount ?? null, by]);
+  const series = await q(`INSERT INTO recurrence_series (frequency, interval_n, days_of_week, day_of_month, end_type, end_date, end_count, created_by, template_body)
+    VALUES ($1, $2, $3::smallint[], $4, $5, $6::date, $7, $8::bigint, $9::jsonb) RETURNING id`,
+  [rule.frequency, rule.interval, days, rule.dayOfMonth ?? null, rule.endType, rule.endDate ?? null, rule.endCount ?? null, by, JSON.stringify(rest)]);
   const seriesId = series.rows[0].id;
   const ids = [];
   for (const [i, date] of dates.entries()) {
@@ -362,6 +362,12 @@ const updateSeriesTx = async (q, user, scope, id, raw) => {
   const later = await q(`SELECT id FROM tasks WHERE series_id = $1::bigint AND task_date > $2::date AND id <> $3::bigint
       AND status NOT IN ('CANCELLED', 'PENDING_APPROVAL') ORDER BY task_date, id`, [seriesId, date, taskId]);
   const isCancel = raw.status === 'CANCELLED';
+  // 「永不結束」系列沒有自動停止的時間點，取消此次及之後就等於使用者手動喊停：
+  // 把系列標記成 date/已結束，排程工作之後就不會再幫它補任務。
+  if (isCancel) {
+    await q(`UPDATE recurrence_series SET end_type = 'date', end_date = $2::date
+      WHERE id = $1::bigint AND end_type = 'never'`, [seriesId, date]);
+  }
   const shared = isCancel
     ? { status: 'CANCELLED', ...(raw.remarks ? { remarks: raw.remarks } : {}) }
     : Object.fromEntries(SHARED_FIELDS.filter((k) => raw[k] !== undefined).map((k) => [k, raw[k]]));

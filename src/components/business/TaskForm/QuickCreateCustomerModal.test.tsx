@@ -87,7 +87,7 @@ describe('QuickCreateCustomerModal', () => {
     const user = userEvent.setup();
     render(<QuickCreateCustomerModal {...defaultProps} />);
 
-    expect(screen.getByText(/所屬群組依上方「縣市、行政區」計算/)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('請填完整地址（含縣市、行政區）')).toBeInTheDocument();
 
     await user.type(screen.getByTestId('quick-create-address'), '新竹市科學園區研新二路1號');
     expect(screen.queryByText(/新竹組/)).not.toBeInTheDocument();

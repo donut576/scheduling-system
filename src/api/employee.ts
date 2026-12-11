@@ -1,7 +1,7 @@
 // 員工（Employee）相關 API 呼叫層
 // 提供員工清單查詢、詳細資料查詢、新增、更新與刪除等操作
 import apiInstance from './instance';
-import type { Employee, LicenseDetail } from '@/types/employee';
+import type { Employee, LeavePeriod, LicenseDetail } from '@/types/employee';
 import type { ApiResponse, PaginatedResponse } from '@/types/common';
 
 // 查詢員工清單所需的參數
@@ -23,12 +23,15 @@ export interface EmployeeFormData {
   email: string; // 信箱
   employeeNo: string; // 員工編號
   position: string; // 職位
-  groupId: string; // 所屬群組 id
+  groupId: string; // 所屬群組 id（主要群組；多個群組時是第一個）
+  groupIds?: string[]; // 所屬群組 id 清單（只有主任可多個；副理、行政、其他人員不屬於任何群組）
+  zoneIds?: string[]; // 副理負責的大區 id 清單（只有管理員可設定）
   groupName?: string; // 完整組別顯示名 (e.g., '台北早班')
   area?: string; // 地區 (e.g., '台北')
   shift?: string; // 班別 (e.g., '早班')
   leaveType?: string; // 休假類型 (REGULAR_LEAVE | ANNUAL_LEAVE | OTHER_LEAVE)
-  designatedLeaves: string[]; // 指定休假日清單
+  leaves?: LeavePeriod[]; // 指定排休：每一段各自的假別（優先使用）
+  designatedLeaves: string[]; // 指定休假日清單（展開成每一天）
   licenses: string[]; // 持有證照清單
   licenseDetails?: LicenseDetail[];
 }

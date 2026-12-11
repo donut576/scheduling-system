@@ -49,10 +49,14 @@ vi.mock('@/stores/useDictStore', () => ({
 vi.mock('@/queries/useRegionQueries', () => ({
   useRegionAreas: () => ({
     data: {
+      zones: [
+        { id: 'z1', name: '北部大區' },
+        { id: 'z2', name: '南部大區' },
+      ],
       regions: [
-        { id: '1', name: '北早', color: '#1677ff' },
-        { id: '2', name: '北一晚', color: '#722ed1' },
-        { id: '3', name: '南區早', color: '#fa8c16' },
+        { id: '1', name: '北早', color: '#1677ff', zoneId: 'z1' },
+        { id: '2', name: '北一晚', color: '#722ed1', zoneId: 'z1' },
+        { id: '3', name: '南區早', color: '#fa8c16', zoneId: 'z2' },
       ],
       cities: [],
     },
@@ -294,6 +298,88 @@ describe('EmployeePage', () => {
         );
       });
     });
+
+    it('offers 其他人員 as a position', async () => {
+      const user = userEvent.setup();
+      render(<EmployeePage />);
+
+      await user.click(screen.getByText('新增員工'));
+      const modal = screen.getByRole('dialog');
+      await user.click(within(modal).getAllByRole('combobox')[0]!);
+
+      expect(await screen.findByTitle('其他人員')).toBeInTheDocument();
+    });
+
+    it('lets a 主任 pick several groups and sends them all', async () => {
+      const user = userEvent.setup();
+      render(<EmployeePage />);
+
+      await user.click(screen.getByText('新增員工'));
+      await user.type(screen.getByLabelText('姓名'), '周主任');
+      await user.type(screen.getByLabelText('電話'), '0944444444');
+      await user.type(screen.getByPlaceholderText('請輸入信箱'), 'leader@example.com');
+      await user.type(screen.getByLabelText('員工編號'), 'L100');
+
+      const modal = screen.getByRole('dialog');
+      await user.click(within(modal).getAllByRole('combobox')[0]!);
+      await user.click(await screen.findByTitle('主任'));
+
+      expect(
+        await screen.findByText('主任可同時負責多個組別，和「轄區範圍」頁的主任是同一份資料。'),
+      ).toBeInTheDocument();
+      await user.click(within(modal).getAllByRole('combobox')[1]!);
+      await user.click(await screen.findByTitle('北早'));
+      await user.click(await screen.findByTitle('北一晚'));
+      await user.click(within(modal).getByText('OK'));
+
+      await waitFor(() => {
+        expect(mockCreateMutateAsync).toHaveBeenCalledWith(
+          expect.objectContaining({ position: 'LEADER', groupId: '1', groupIds: ['1', '2'] }),
+        );
+      });
+    });
+
+    it('keeps a single group for 一般員工', async () => {
+      const user = userEvent.setup();
+      render(<EmployeePage />);
+
+      await user.click(screen.getByText('新增員工'));
+      const modal = screen.getByRole('dialog');
+      await user.click(within(modal).getAllByRole('combobox')[0]!);
+      await user.click(await screen.findByTitle('一般員工'));
+
+      expect(
+        screen.queryByText('主任可同時負責多個組別，和「轄區範圍」頁的主任是同一份資料。'),
+      ).not.toBeInTheDocument();
+    });
+  });
+
+  describe('組別依職位而不同', () => {
+    it('副理 picks 負責大區 instead of a group', async () => {
+      const user = userEvent.setup();
+      render(<EmployeePage />);
+
+      await user.click(screen.getByText('新增員工'));
+      const modal = screen.getByRole('dialog');
+      await user.click(within(modal).getAllByRole('combobox')[0]!);
+      await user.click(await screen.findByTitle('副理'));
+
+      expect(within(modal).getByText('負責大區')).toBeInTheDocument();
+      expect(within(modal).queryByText('組別')).not.toBeInTheDocument();
+    });
+
+    it.each(['行政', '其他人員'])('%s does not belong to any group', async (label) => {
+      const user = userEvent.setup();
+      render(<EmployeePage />);
+
+      await user.click(screen.getByText('新增員工'));
+      const modal = screen.getByRole('dialog');
+      await user.click(within(modal).getAllByRole('combobox')[0]!);
+      await user.click(await screen.findByTitle(label));
+
+      expect(within(modal).getByText('此職位不屬於任何組別')).toBeInTheDocument();
+      expect(within(modal).queryByText('負責大區')).not.toBeInTheDocument();
+    });
   });
 
   describe('證照類型多選介面 - Requirement 11.3', () => {
@@ -390,6 +476,47 @@ describe('EmployeePage', () => {
       await waitFor(() => {
         expect(within(modal).queryByText('2025-01-01')).not.toBeInTheDocument();
       });
+    });
+
+    it('shows each leave period with its own leave type when editing', async () => {
+      const mixed: Employee = {
+        ...employees[0]!,
+        id: 'e4',
+        name: '林小美',
+        leaves: [
+          { start: '2026-10-11', end: '2026-10-15', leaveType: 'REGULAR_LEAVE' },
+          { start: '2026-12-24', end: '2026-12-25', leaveType: 'ANNUAL_LEAVE' },
+        ],
+        designatedLeaves: [
+          '2026-10-11',
+          '2026-10-12',
+          '2026-10-13',
+          '2026-10-14',
+          '2026-10-15',
+          '2026-12-24',
+          '2026-12-25',
+        ],
+      };
+      vi.mocked(useEmployeeList).mockReturnValue({
+        data: { list: [mixed], total: 1, page: 1, pageSize: 20 },
+        isLoading: false,
+        isError: false,
+        error: null,
+        refetch: vi.fn(),
+      } as unknown as ReturnType<typeof useEmployeeList>);
+
+      const user = userEvent.setup();
+      render(<EmployeePage />);
+
+      await user.click(screen.getByText('林小美'));
+
+      const modal = await screen.findByRole('dialog');
+      await waitFor(() => {
+        expect(within(modal).getByText('2026-10-11 ~ 2026-10-15')).toBeInTheDocument();
+      });
+      expect(within(modal).getByText('2026-12-24 ~ 2026-12-25')).toBeInTheDocument();
+      expect(screen.getByLabelText('移除休假日 2026-10-11 ~ 2026-10-15')).toBeInTheDocument();
+      expect(screen.getByLabelText('移除休假日 2026-12-24 ~ 2026-12-25')).toBeInTheDocument();
     });
 
     it('disables designated leave editing for users without employee:designate_leave permission', async () => {

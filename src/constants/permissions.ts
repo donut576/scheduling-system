@@ -59,8 +59,22 @@ export const PERMISSIONS = {
 /** 角色預設權限對照表（角色代碼 -> 該角色預設擁有之權限代碼清單） */
 // Role-based permission mapping
 export const ROLE_PERMISSIONS: Record<string, string[]> = {
-  // 1. 系統管理員 (ADMIN)：全部功能
-  ADMIN: Object.values(PERMISSIONS),
+  // 1. 行政 (ADMIN)：業務與人員管理全部權限，但不含 SYSTEM_AUDIT —— 稽核紀錄只有 SYSADMIN 看得到
+  ADMIN: Object.values(PERMISSIONS).filter((code) => code !== PERMISSIONS.SYSTEM_AUDIT),
+
+  // 1b. System Admin (SYSADMIN)：系統維運專用角色，只管稽核紀錄與系統設定，不碰任務/客戶/員工業務資料
+  SYSADMIN: [PERMISSIONS.SYSTEM_AUDIT, PERMISSIONS.SYSTEM_SETTINGS],
+
+  // 1c. 其他員工 (OTHER_STAFF)：所有頁面唯讀＋匯出，不能新增/編輯/刪除/核准；map:view 比照 STAFF 的暫時限制先不給
+  OTHER_STAFF: [
+    PERMISSIONS.TASK_VIEW,
+    PERMISSIONS.SCHEDULE_VIEW,
+    PERMISSIONS.CUSTOMER_VIEW,
+    PERMISSIONS.EMPLOYEE_VIEW,
+    PERMISSIONS.NOTIFICATION_VIEW,
+    PERMISSIONS.APPROVAL_VIEW,
+    PERMISSIONS.PENDING_CUSTOMER_VIEW,
+  ],
 
   // 2. 經理 / 審批主管 (MANAGER)：審批核准、特許審核、全區調度監控、客戶維護、通知範本管理
   MANAGER: [
@@ -119,9 +133,9 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
   STAFF: [
     PERMISSIONS.SCHEDULE_VIEW,
     PERMISSIONS.NOTIFICATION_VIEW,
-    PERMISSIONS.MAP_VIEW,
     PERMISSIONS.CUSTOMER_VIEW,
     PERMISSIONS.EMPLOYEE_VIEW,
     PERMISSIONS.EMPLOYEE_EDIT,
   ],
+  // map:view 暫時關閉（跟 seed.sql 的註解一樣）：待取得 PE 同意後，把 PERMISSIONS.MAP_VIEW 加回來即可恢復
 };

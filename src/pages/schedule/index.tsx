@@ -7,7 +7,6 @@ import {
   Space,
   Select,
   Modal,
-  Input,
   Tabs,
   Tag,
   Badge,
@@ -61,53 +60,14 @@ const { RangePicker } = DatePicker;
  * 日期導覽、模糊搜尋與下拉篩選（全部支援 allowClear 小叉叉清除）、
  * 雙行 Resource 標頭、手勢/滾輪時間縮放以及小卡點擊開啟任務詳情/編輯功能。
  */
-/** 後端回 422 的排班警示（42202 一般警示、42203 證照不符）；其他錯誤回傳 null */
-const getAlertConflict = (err: unknown): { message: string; needsApproval: boolean } | null => {
+/** 後端回 422 的排班警示（42202 一般警示、42203 證照不符）時，回傳要顯示的訊息；其他錯誤回傳 null */
+const getAlertConflictMessage = (err: unknown): string | null => {
   const res = (
     err as { response?: { status?: number; data?: { code?: number; message?: string } } }
   )?.response;
   const code = res?.data?.code;
   if (res?.status !== 422 || (code !== 42202 && code !== 42203)) return null;
-  const text = res.data?.message ?? '排班警示';
-  return { message: text, needsApproval: text.includes('核准') };
-};
-
-/** 跳出視窗請使用者填寫備註：證照不符＝送出核准申請（經理核准），其他警示＝特許放行 */
-const promptOverrideRemark = (
-  conflict: { message: string; needsApproval: boolean },
-  onSubmit: (remark: string) => Promise<void>,
-  onCancel?: () => void,
-) => {
-  let remark = '';
-  Modal.confirm({
-    title: conflict.needsApproval ? '排班警示：送出核准申請' : '排班警示：需要特許備註',
-    icon: <ExclamationCircleOutlined />,
-    content: (
-      <div>
-        <div style={{ marginBottom: 8 }}>{conflict.message}</div>
-        <Input.TextArea
-          rows={3}
-          maxLength={500}
-          placeholder="請填寫備註（必填）"
-          onChange={(e) => {
-            remark = e.target.value;
-          }}
-        />
-      </div>
-    ),
-    okText: conflict.needsApproval ? '送出核准申請' : '特許放行',
-    cancelText: '取消',
-    onCancel,
-    onOk: async () => {
-      const text = remark.trim();
-      if (!text) {
-        message.warning('請填寫備註');
-        return Promise.reject(new Error('remark required'));
-      }
-      await onSubmit(text);
-      return undefined;
-    },
-  });
+  return res.data?.message ?? '排班警示';
 };
 
 const SchedulePage: FC = () => {
@@ -561,12 +521,11 @@ const SchedulePage: FC = () => {
         : task.originalDate;
       const makeupReason = isReschedulingToFuture ? '逾期改期補做' : task.makeupReason;
 
-      const submit = async (overrideRemark?: string): Promise<void> => {
+      const submit = async (): Promise<void> => {
         try {
-          const saved = await updateTaskMutation.mutateAsync({
+          await updateTaskMutation.mutateAsync({
             id: taskId,
             data: {
-              ...(overrideRemark ? { overrideRemark } : {}),
               groupId: task.groupId,
               branchId: targetBranchId,
               taskType: task.taskType,
@@ -588,10 +547,6 @@ const SchedulePage: FC = () => {
               status: newStatus,
             },
           });
-          if (saved?.status === 'PENDING_APPROVAL') {
-            message.info('排班警示，已送出核准申請，經理（副總）核准後才會正式排入班表');
-            return;
-          }
           if (newStatus === 'SCHEDULED') {
             message.success(
               `已成功將「${task.groupName} - ${task.branchName}」全員指派完成 (${newAssigneeIds.length}/${requiredHeadcount}人)，正式排入班表！`,
@@ -610,12 +565,7 @@ const SchedulePage: FC = () => {
             );
           }
         } catch (err) {
-          const conflict = getAlertConflict(err);
-          if (conflict) {
-            promptOverrideRemark(conflict, submit);
-            return;
-          }
-          message.error('排班失敗，請稍後再試');
+          message.error(getAlertConflictMessage(err) ?? '排班失敗，請稍後再試');
         }
       };
       await submit();
@@ -655,26 +605,13 @@ const SchedulePage: FC = () => {
         data.branchId = arg.newResourceId;
       }
 
-      const submit = async (overrideRemark?: string): Promise<void> => {
+      const submit = async (): Promise<void> => {
         try {
-          const saved = await updateTaskMutation.mutateAsync({
-            id: se.taskId,
-            data: { ...data, ...(overrideRemark ? { overrideRemark } : {}) },
-          });
-          if (saved?.status === 'PENDING_APPROVAL') {
-            arg.revert();
-            message.info('排班警示，已送出核准申請，經理（副總）核准後才會正式排入班表');
-            return;
-          }
+          await updateTaskMutation.mutateAsync({ id: se.taskId, data });
           message.success('已更新排班');
         } catch (err) {
-          const conflict = getAlertConflict(err);
-          if (conflict) {
-            promptOverrideRemark(conflict, submit, () => arg.revert());
-            return;
-          }
           arg.revert();
-          message.error('更新排班失敗，請稍後再試');
+          message.error(getAlertConflictMessage(err) ?? '更新排班失敗，請稍後再試');
         }
       };
       await submit();

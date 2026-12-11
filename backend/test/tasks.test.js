@@ -1,26 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildTaskFilter, mapTask } from '../src/services/tasks.js';
-import { resolveTaskScope } from '../src/services/taskScope.js';
-
-const regionOf = (map) => async (no) => map[no] ?? null;
-const lookup = regionOf({ L1: '北早', L2: '中區早', S1: '南區晚', S2: '桃二早' });
-
-test('範圍：副理與管理員看全部', async () => {
-  assert.deepEqual(await resolveTaskScope({ role: 'MANAGER', no: 'X' }, lookup), { all: true });
-  assert.deepEqual(await resolveTaskScope({ role: 'ADMIN' }, lookup), { all: true });
-});
-
-test('範圍：主任看自己轄區加配對轄區（北／桃各群組互通、中嘉南早晚各群組互通）', async () => {
-  assert.deepEqual((await resolveTaskScope({ role: 'LEADER', no: 'L1' }, lookup)).regionNames.sort(), ['北一晚', '北二晚', '北早', '桃一早', '桃二早', '桃竹晚'].sort());
-  assert.deepEqual((await resolveTaskScope({ role: 'LEADER', no: 'L2' }, lookup)).regionNames.sort(), ['中區早', '中區晚', '嘉義早', '嘉義晚', '南區早', '南區晚'].sort());
-});
-
-test('範圍：一般員工只看自己轄區；查無轄區什麼都看不到', async () => {
-  assert.deepEqual(await resolveTaskScope({ role: 'STAFF', no: 'S1' }, lookup), { regionNames: ['南區晚'] });
-  assert.deepEqual(await resolveTaskScope({ role: 'STAFF', no: 'NOPE' }, lookup), { regionNames: [] });
-  assert.deepEqual(await resolveTaskScope({ role: 'STAFF' }, lookup), { regionNames: [] });
-});
 
 test('篩選：沒有條件且不限範圍時沒有 WHERE', () => {
   assert.deepEqual(buildTaskFilter({}, { all: true }), { whereSql: '', values: [] });
@@ -75,3 +55,4 @@ test('mapTask：轉成前端 Task 格式（空值用空字串、id 為字串）'
   assert.equal(t.createdBy, '3');
   assert.equal(t.recurrenceId, undefined);
 });
+

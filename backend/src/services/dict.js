@@ -12,7 +12,7 @@ export const ROUTES = ['第一路', '第二路', '第三路', '第四路', '第�
 // query 以參數注入，方便測試（正式使用時傳入 db.js 的 query）
 export const buildDict = async (query) => {
   const [contents, shifts, licenses, positions] = await Promise.all([
-    query('SELECT code, name FROM service_contents ORDER BY id'),
+    query("SELECT code, name FROM service_contents ORDER BY (code = 'OTHER'), id"),
     query('SELECT name FROM shifts ORDER BY id'),
     query('SELECT code, license_name FROM licenses ORDER BY id'),
     query('SELECT code, name FROM positions ORDER BY id'),

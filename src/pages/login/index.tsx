@@ -1,14 +1,13 @@
 import { useState, useCallback } from 'react';
 import type { FC } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Form, Input, Button, Card, Typography, Checkbox, message, Space, Row, Col } from 'antd';
+import { Form, Input, Button, Card, Typography, Checkbox, message, Space } from 'antd';
 import { UserOutlined, LockOutlined, SafetyCertificateOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { useUserStore } from '@/stores/useUserStore';
 import { usePermissionStore } from '@/stores/usePermissionStore';
 import { authApi } from '@/api/auth';
-import { ROLE_PERMISSIONS } from '@/constants/permissions';
-import type { LoginRequest, UserProfile, RoleType } from '@/types/auth';
+import type { LoginRequest } from '@/types/auth';
 import axios from 'axios';
 import ForgotPasswordModal from '@/components/business/ForgotPasswordModal';
 
@@ -23,7 +22,7 @@ interface LoginFormValues {
 
 /**
  * 登入頁面
- * 提供帳號密碼登入表單、快速切換角色、忘記密碼與 IT Support 支援說明。
+ * 提供帳號密碼登入表單、忘記密碼與 IT Support 支援說明。
  */
 const LoginPage: FC = () => {
   const navigate = useNavigate();
@@ -64,82 +63,16 @@ const LoginPage: FC = () => {
         rememberMe: values.rememberMe,
       };
 
-      try {
-        const loginResponse = await authApi.login(credentials);
-        const { accessToken, user } = loginResponse.data.data;
+      const loginResponse = await authApi.login(credentials);
+      const { accessToken, user } = loginResponse.data.data;
 
-        setToken(accessToken);
-        setUser(user);
-        buildPermissions(user.permissions, user.role);
-        resetLoginFail();
+      setToken(accessToken);
+      setUser(user);
+      buildPermissions(user.permissions, user.role);
+      resetLoginFail();
 
-        message.success(t('auth.loginSuccess'));
-        navigate('/dashboard', { replace: true });
-        return;
-      } catch (apiErr) {
-        // 若 API 請求失敗（例如在未啟用 ServiceWorker、隱私瀏覽模式或網路受限環境），
-        // 針對 Demo 快速切換帳號提供無縫自動登入 fallback
-        const acc = values.account.trim().toLowerCase();
-        const pwd = values.password;
-        const demoMap: Record<
-          string,
-          { role: RoleType; name: string; employeeNo: string; validPass: string[]; area?: string }
-        > = {
-          admin: {
-            role: 'ADMIN',
-            name: 'Demo 系統管理員',
-            employeeNo: 'ADMIN01',
-            validPass: ['admin123'],
-            area: '台北',
-          },
-          manager: {
-            role: 'MANAGER',
-            name: 'Demo 副理',
-            employeeNo: 'MGR01',
-            validPass: ['manager123', 'admin123'],
-            area: '台北',
-          },
-          leader: {
-            role: 'LEADER',
-            name: 'Demo 台北主任',
-            employeeNo: 'LDR01',
-            validPass: ['leader123', 'staff123'],
-            area: '台北',
-          },
-          staff: {
-            role: 'STAFF',
-            name: 'Demo 員工',
-            employeeNo: 'STAFF01',
-            validPass: ['staff123'],
-            area: '台北',
-          },
-        };
-
-        const matchedDemo = demoMap[acc];
-        if (matchedDemo && matchedDemo.validPass.includes(pwd)) {
-          const demoUser: UserProfile = {
-            id: `emp-${acc}`,
-            name: matchedDemo.name,
-            employeeNo: matchedDemo.employeeNo,
-            role: matchedDemo.role,
-            permissions: ROLE_PERMISSIONS[matchedDemo.role] || [],
-            groupId:
-              matchedDemo.role === 'ADMIN' || matchedDemo.role === 'MANAGER'
-                ? 'group-001'
-                : 'taipei-morning',
-            area: matchedDemo.area,
-          };
-          setToken(`mock-${acc}-token`);
-          setUser(demoUser);
-          buildPermissions(demoUser.permissions, demoUser.role);
-          resetLoginFail();
-          message.success(t('auth.loginSuccess'));
-          navigate('/dashboard', { replace: true });
-          return;
-        }
-
-        throw apiErr;
-      }
+      message.success(t('auth.loginSuccess'));
+      navigate('/dashboard', { replace: true });
     } catch (err) {
       incrementLoginFail();
       if (loginFailCount + 1 >= 3) {
@@ -152,12 +85,6 @@ const LoginPage: FC = () => {
     } finally {
       setLoading(false);
     }
-  };
-
-  // 快捷鍵填入並直接登入
-  const handleQuickFillAndLogin = (account: string, password: string) => {
-    form.setFieldsValue({ account, password });
-    handleSubmit({ account, password, rememberMe: false });
   };
 
   return (
@@ -320,54 +247,6 @@ const LoginPage: FC = () => {
             {t('auth.captchaNotice', { count: loginFailCount })}
           </Text>
         )}
-
-        {/* 快速切換權限角色測試 */}
-        <div style={{ marginTop: 14, paddingTop: 12, borderTop: '1px dashed #e2e8f0' }}>
-          <Text
-            type="secondary"
-            style={{ fontSize: 12, display: 'block', marginBottom: 8, textAlign: 'center' }}
-          >
-            快速切換權限角色測試（Demo 帳號）
-          </Text>
-          <Row gutter={[8, 8]} style={{ width: '100%' }}>
-            <Col span={12}>
-              <Button
-                block
-                size="small"
-                onClick={() => handleQuickFillAndLogin('admin', 'admin123')}
-              >
-                管理員 (admin)
-              </Button>
-            </Col>
-            <Col span={12}>
-              <Button
-                block
-                size="small"
-                onClick={() => handleQuickFillAndLogin('manager', 'manager123')}
-              >
-                副理 (manager)
-              </Button>
-            </Col>
-            <Col span={12}>
-              <Button
-                block
-                size="small"
-                onClick={() => handleQuickFillAndLogin('leader', 'leader123')}
-              >
-                主任 (leader)
-              </Button>
-            </Col>
-            <Col span={12}>
-              <Button
-                block
-                size="small"
-                onClick={() => handleQuickFillAndLogin('staff', 'staff123')}
-              >
-                員工 (staff)
-              </Button>
-            </Col>
-          </Row>
-        </div>
       </Card>
       {/*忘記密碼*/}
       <ForgotPasswordModal open={forgotModalOpen} onClose={() => setForgotModalOpen(false)} />

@@ -3,7 +3,7 @@
  *
  * 業務用途：建立/編輯排班任務之主表單，整合集團→分店連動選擇、員工指派、
  * 循環頻率設定，並於送出前執行前端警示規則預檢（證照資格、連續7日上班、日工時超10H、
- * 時段重複、指定休假等）。若偵測到違規則跳出警示並要求填寫必填備註說明後特許排入。
+ * 時段重複、指定休假等）。若偵測到違規則顯示警告訊息（僅提醒，不阻擋儲存）。
  */
 import React, { useState, useCallback, useMemo } from 'react';
 import {
@@ -38,7 +38,7 @@ import type {
   TaskStatus,
   TimeMode,
 } from '@/types/task';
-import type { AlertValidationResult, AlertContext } from '@/types/alert';
+import type { AlertContext } from '@/types/alert';
 import type { Customer, CustomerGroup } from '@/types/customer';
 import { useDictStore } from '@/stores/useDictStore';
 import { useTaskStore } from '@/stores/useTaskStore';
@@ -54,9 +54,9 @@ import { getGroupColor } from '@/utils/groupColor';
 import EmployeeSelect from '@/components/business/EmployeeSelect';
 import TimeSelect from '@/components/business/TimeSelect';
 import RecurrenceEditor from '@/components/business/RecurrenceEditor';
-import ConflictPanel from '@/components/business/ConflictPanel';
 import RecurrenceModifyScopeDialog from './RecurrenceModifyScope';
 import type { RecurrenceModifyScope } from './RecurrenceModifyScope';
+import AlertConfirmDialog from './AlertConfirmDialog';
 import QuickCreateCustomerModal from './QuickCreateCustomerModal';
 
 const { Text } = Typography;
@@ -121,9 +121,10 @@ const TaskForm: React.FC<TaskFormProps> = ({ mode, initialData, onSubmit, onCanc
   const [recurrenceRule, setRecurrenceRule] = useState<RecurrenceRule>(
     initialData?.recurrenceRule ?? DEFAULT_RECURRENCE_RULE,
   );
-  const [alertResults, setAlertResults] = useState<AlertValidationResult | null>(null);
   const [showModifyScope, setShowModifyScope] = useState(false);
   const [pendingFormData, setPendingFormData] = useState<TaskFormData | null>(null);
+  const [showAlertConfirm, setShowAlertConfirm] = useState(false);
+  const [pendingAlertViolations, setPendingAlertViolations] = useState<string[]>([]);
   const [selectedGroupId, setSelectedGroupId] = useState<string | undefined>(initialData?.groupId);
   const [quickCreateOpen, setQuickCreateOpen] = useState(false);
   const [quickCreateIsNewGroup, setQuickCreateIsNewGroup] = useState(true);
@@ -199,6 +200,7 @@ const TaskForm: React.FC<TaskFormProps> = ({ mode, initialData, onSubmit, onCanc
       P: t('task.contents.P'),
       R: t('task.contents.R'),
       S: t('task.contents.S'),
+      NCS: t('task.contents.NCS'),
       TERMITE: t('task.contents.TERMITE'),
       FIRE_ANT: t('task.contents.FIRE_ANT'),
       BED_BUG: t('task.contents.BED_BUG'),
@@ -502,7 +504,6 @@ const TaskForm: React.FC<TaskFormProps> = ({ mode, initialData, onSubmit, onCanc
       const onlyBranch = group?.branches.length === 1 ? group.branches[0] : undefined;
       const onlyNoBranchId = onlyBranch && !onlyBranch.name?.trim() ? onlyBranch.id : undefined;
       form.setFieldsValue({ branchId: onlyNoBranchId });
-      setAlertResults(null);
     },
     [form, mergedCustomerGroups],
   );
@@ -522,100 +523,70 @@ const TaskForm: React.FC<TaskFormProps> = ({ mode, initialData, onSubmit, onCanc
   );
 
   // Build TaskFormData from form values
-  const buildFormData = useCallback(
-    (overrideRemark?: string): TaskFormData | null => {
-      const values = form.getFieldsValue(true);
-      if (!values.groupId || !values.branchId) return null;
+  const buildFormData = useCallback((): TaskFormData | null => {
+    const values = form.getFieldsValue(true);
+    if (!values.groupId || !values.branchId) return null;
 
-      const isOther = values.contents?.includes('OTHER') || values.contents?.includes('其他');
+    const isOther = values.contents?.includes('OTHER') || values.contents?.includes('其他');
 
-      const isFullyStaffed =
-        Array.isArray(values.assignees) &&
-        values.assignees.length > 0 &&
-        values.assignees.length >= (values.headcount ?? 1);
-      const isFlexibleTask = values.timeMode === 'FLEXIBLE';
-      const hasDate = Boolean(values.date);
-      const hasTime = isFlexibleTask || Boolean(values.startTime || values.endTime);
-      const computedStatus: TaskStatus =
-        isFullyStaffed && hasDate && hasTime ? 'SCHEDULED' : 'UNSCHEDULED';
+    const isFullyStaffed =
+      Array.isArray(values.assignees) &&
+      values.assignees.length > 0 &&
+      values.assignees.length >= (values.headcount ?? 1);
+    const isFlexibleTask = values.timeMode === 'FLEXIBLE';
+    const hasDate = Boolean(values.date);
+    const hasTime = isFlexibleTask || Boolean(values.startTime || values.endTime);
+    const computedStatus: TaskStatus =
+      isFullyStaffed && hasDate && hasTime ? 'SCHEDULED' : 'UNSCHEDULED';
 
-      const isPhotoChecked =
-        Array.isArray(values.reportTypes) && values.reportTypes.includes('PHOTO');
+    const isPhotoChecked =
+      Array.isArray(values.reportTypes) && values.reportTypes.includes('PHOTO');
 
-      const selectedGroup = mergedCustomerGroups.find((g) => g.id === values.groupId);
-      const selectedBranchObj = selectedGroup?.branches.find((b) => b.id === values.branchId);
-      const groupName =
-        selectedGroup?.name ||
-        (initialData && initialData.groupId === values.groupId ? initialData.groupName : undefined);
-      const branchName =
-        selectedBranchObj?.name ||
-        (initialData && initialData.branchId === values.branchId
-          ? initialData.branchName
-          : undefined);
+    const selectedGroup = mergedCustomerGroups.find((g) => g.id === values.groupId);
+    const selectedBranchObj = selectedGroup?.branches.find((b) => b.id === values.branchId);
+    const groupName =
+      selectedGroup?.name ||
+      (initialData && initialData.groupId === values.groupId ? initialData.groupName : undefined);
+    const branchName =
+      selectedBranchObj?.name ||
+      (initialData && initialData.branchId === values.branchId
+        ? initialData.branchName
+        : undefined);
 
-      return {
-        groupId: values.groupId,
-        groupName,
-        branchId: values.branchId,
-        branchName,
-        taskType: values.taskType || 'CONTRACT',
-        date: values.date ? dayjs(values.date).format('YYYY-MM-DD') : '',
-        startTime: isFlexibleTask ? '' : values.startTime || '',
-        endTime: isFlexibleTask ? '' : values.endTime || '',
-        timeMode: isFlexibleTask ? 'FLEXIBLE' : 'FIXED',
-        timeRemark: isFlexibleTask ? values.timeRemark : undefined,
-        headcount: values.headcount ?? 1,
-        shift: values.shift || (shifts[0]?.value as string) || '早班',
-        route: values.route ?? '',
-        contents: values.contents ?? [],
-        otherContentNote: isOther ? values.otherContentNote : undefined,
-        // 循環任務建立時，指派人員只會套用到第一筆（其餘筆建好後再逐筆指派）
-        assignees: values.assignees ?? [],
-        remarks: values.remarks,
-        isMakeup: Boolean(values.isMakeup),
-        originalDate:
-          values.isMakeup && values.originalDate
-            ? dayjs(values.originalDate).format('YYYY-MM-DD')
-            : undefined,
-        makeupReason: values.isMakeup ? values.makeupReason : undefined,
-        requirePhotos: isPhotoChecked,
-        photoCount: undefined,
-        reportTypes: values.reportTypes ?? [],
-        photos: isPhotoChecked ? (values.photos ?? []) : [],
-        reportNotes: values.reportNotes,
-        recurrence: enableRecurrence && mode === 'create' ? recurrenceRule : undefined,
-        overrideRemark: overrideRemark || values.overrideRemark,
-        status: computedStatus,
-      };
-    },
-    [form, enableRecurrence, recurrenceRule, shifts, mode],
-  );
-
-  // 處理 ConflictPanel 之覆蓋操作：使用者確認覆蓋違規並輸入備註後呼叫
-  const handleOverride = useCallback(
-    async (remark: string) => {
-      setAlertResults(null);
-      setStoreAlertResults(null);
-
-      const formData = buildFormData(remark);
-      if (!formData) return;
-
-      // 若正在編輯週期任務實例，覆蓋後仍需先詢問修改範圍，再送出
-      if (isRecurringTask) {
-        setPendingFormData(formData);
-        setShowModifyScope(true);
-        return;
-      }
-
-      setSubmitting(true);
-      try {
-        await onSubmit(formData);
-      } finally {
-        setSubmitting(false);
-      }
-    },
-    [buildFormData, onSubmit, setStoreAlertResults, isRecurringTask],
-  );
+    return {
+      groupId: values.groupId,
+      groupName,
+      branchId: values.branchId,
+      branchName,
+      taskType: values.taskType || 'CONTRACT',
+      date: values.date ? dayjs(values.date).format('YYYY-MM-DD') : '',
+      startTime: isFlexibleTask ? '' : values.startTime || '',
+      endTime: isFlexibleTask ? '' : values.endTime || '',
+      timeMode: isFlexibleTask ? 'FLEXIBLE' : 'FIXED',
+      timeRemark: isFlexibleTask ? values.timeRemark : undefined,
+      headcount: values.headcount ?? 1,
+      shift: values.shift || (shifts[0]?.value as string) || '早班',
+      route: values.route ?? '',
+      contents: values.contents ?? [],
+      otherContentNote: isOther ? values.otherContentNote : undefined,
+      // 循環任務建立時，指派人員只會套用到第一筆（其餘筆建好後再逐筆指派）
+      assignees: values.assignees ?? [],
+      remarks: values.remarks,
+      isMakeup: Boolean(values.isMakeup),
+      originalDate:
+        values.isMakeup && values.originalDate
+          ? dayjs(values.originalDate).format('YYYY-MM-DD')
+          : undefined,
+      makeupReason: values.isMakeup ? values.makeupReason : undefined,
+      requirePhotos: isPhotoChecked,
+      photoCount: undefined,
+      reportTypes: values.reportTypes ?? [],
+      photos: isPhotoChecked ? (values.photos ?? []) : [],
+      reportNotes: values.reportNotes,
+      recurrence: enableRecurrence && mode === 'create' ? recurrenceRule : undefined,
+      status: computedStatus,
+    };
+  }, [form, enableRecurrence, recurrenceRule, shifts, mode]);
 
   // Submit form data after all checks pass
   const submitFormData = useCallback(
@@ -653,7 +624,29 @@ const TaskForm: React.FC<TaskFormProps> = ({ mode, initialData, onSubmit, onCanc
     setPendingFormData(null);
   }, []);
 
-  // 表單送出處理：先執行前端警示規則預檢，若有違規則暫停送出並顯示 ConflictPanel 要求必填備註
+  // 排班警示確認：使用者確認後直接儲存（若為週期任務則接著詢問修改範圍）
+  const handleAlertConfirm = useCallback(() => {
+    setShowAlertConfirm(false);
+    setPendingAlertViolations([]);
+    if (!pendingFormData) return;
+
+    if (isRecurringTask) {
+      setShowModifyScope(true);
+      return;
+    }
+
+    submitFormData(pendingFormData);
+    setPendingFormData(null);
+  }, [pendingFormData, isRecurringTask, submitFormData]);
+
+  // 排班警示取消：返回表單修改，不儲存
+  const handleAlertCancel = useCallback(() => {
+    setShowAlertConfirm(false);
+    setPendingAlertViolations([]);
+    setPendingFormData(null);
+  }, []);
+
+  // 表單送出處理：先執行前端警示規則預檢，有違規時顯示警告訊息後照常送出
   const handleFinish = useCallback(async () => {
     const formData = buildFormData();
     if (!formData) return;
@@ -693,9 +686,12 @@ const TaskForm: React.FC<TaskFormProps> = ({ mode, initialData, onSubmit, onCanc
 
       const result = runAlertChecks(formData, alertContext);
 
+      // 有違規時彈出確認視窗，待使用者確認後才繼續送出（不再直接存檔）
       if (!result.isValid) {
-        setAlertResults(result);
         setStoreAlertResults(result);
+        setPendingFormData(formData);
+        setPendingAlertViolations(result.violations.map((v) => v.message));
+        setShowAlertConfirm(true);
         return;
       }
     }
@@ -728,7 +724,6 @@ const TaskForm: React.FC<TaskFormProps> = ({ mode, initialData, onSubmit, onCanc
     setSelectedGroupId(undefined);
     setEnableRecurrence(false);
     setRecurrenceRule(DEFAULT_RECURRENCE_RULE);
-    setAlertResults(null);
     setStoreAlertResults(null);
   }, [form, setStoreAlertResults]);
 
@@ -952,7 +947,6 @@ const TaskForm: React.FC<TaskFormProps> = ({ mode, initialData, onSubmit, onCanc
               <Form.Item
                 name="date"
                 label={t('task.date')}
-                extra={t('task.dateExtra')}
                 rules={[
                   {
                     validator: (_, value) => {
@@ -986,6 +980,12 @@ const TaskForm: React.FC<TaskFormProps> = ({ mode, initialData, onSubmit, onCanc
                   aria-label={t('task.taskDate')}
                 />
               </Form.Item>
+              <Text
+                type="secondary"
+                style={{ display: 'block', marginTop: -8, marginBottom: 12, fontSize: 12 }}
+              >
+                {t('task.dateExtra')}
+              </Text>
 
               {!isFlexible && (
                 <>
@@ -1254,17 +1254,6 @@ const TaskForm: React.FC<TaskFormProps> = ({ mode, initialData, onSubmit, onCanc
 
         <Divider style={{ margin: '16px 0' }} />
 
-        {/* ConflictPanel - 當偵測到 5 大警示規則違規時顯示，要求必填備註後特許 */}
-        {alertResults && !alertResults.isValid && (
-          <div style={{ marginBottom: 20 }}>
-            <ConflictPanel
-              violations={alertResults.violations}
-              onOverride={handleOverride}
-              canOverride={alertResults.canOverride}
-            />
-          </div>
-        )}
-
         {/* Form Actions：取消在左，儲存（確認）在右 */}
         <Form.Item style={{ marginBottom: 0 }}>
           <Space style={{ width: '100%', justifyContent: 'flex-end' }}>
@@ -1291,6 +1280,14 @@ const TaskForm: React.FC<TaskFormProps> = ({ mode, initialData, onSubmit, onCanc
         open={showModifyScope}
         onConfirm={handleModifyScopeConfirm}
         onCancel={handleModifyScopeCancel}
+      />
+
+      {/* Alert Violation Confirm Dialog */}
+      <AlertConfirmDialog
+        open={showAlertConfirm}
+        violationMessages={pendingAlertViolations}
+        onConfirm={handleAlertConfirm}
+        onCancel={handleAlertCancel}
       />
 
       {/* Quick Create Customer Group & Branch Dialog */}

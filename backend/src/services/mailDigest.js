@@ -1,5 +1,6 @@
 import { query, withTransaction } from '../db.js';
 import { sendMail } from './mailer.js';
+import { buildCustomerRecipients } from './customerMail.js';
 import { diffFields } from './taskChanges.js';
 import { hasPermission } from '../middleware/permission.js';
 import { parsePaging, toPage } from '../utils/pagination.js';
@@ -102,14 +103,35 @@ const scheduleOf = async (q, regionId) => {
   return { leaderId: r?.leader ?? null, sendTime: r?.send_time ?? def, enabled: r?.is_enabled ?? true };
 };
 
+// 收件人資訊：to＝收件者信箱清單、cc＝副本信箱清單。
+// 員工：只有自己的信箱。客戶：主要聯絡人與備用窗口放收件者，通知信箱放副本（同一信箱只出現一次）。
 const recipientInfo = async (q, type, id) => {
   if (type === 'EMPLOYEE') {
     const r = (await q('SELECT name, email FROM users WHERE id = $1::bigint', [id])).rows[0];
-    return { name: r?.name ?? '', email: r?.email ?? null };
+    return { name: r?.name ?? '', email: r?.email ?? null, to: r?.email ? [r.email] : [], cc: [] };
   }
-  const r = (await q(`SELECT g.name || ' - ' || c.name AS name, cc.email FROM customer_contacts cc
-    JOIN customers c ON c.id = cc.customer_id JOIN customer_groups g ON g.id = c.group_id WHERE cc.id = $1::bigint`, [id])).rows[0];
-  return { name: r?.name ?? '', email: r?.email ?? null };
+  const r = (await q(`SELECT g.name AS group_name, c.name AS branch_name, c.notify_emails,
+      (SELECT m.email FROM customer_contacts m WHERE m.customer_id = c.id AND m.slot = 1) AS main_email,
+      (SELECT b.email FROM customer_contacts b WHERE b.customer_id = c.id AND b.slot = 2) AS backup_email
+    FROM customer_contacts cc JOIN customers c ON c.id = cc.customer_id JOIN customer_groups g ON g.id = c.group_id
+    WHERE cc.id = $1::bigint`, [id])).rows[0];
+  if (!r) return { name: '', email: null, to: [], cc: [] };
+  const { to, cc } = buildCustomerRecipients({
+    groupName: r.group_name, branchName: r.branch_name, contactEmail: r.main_email,
+    backups: r.backup_email ? [{ email: r.backup_email }] : [], notifyEmails: r.notify_emails ?? [],
+  });
+  return {
+    name: `${r.group_name} - ${r.branch_name}`, email: to[0]?.address ?? null,
+    to: to.map((x) => x.address), cc: cc.map((x) => x.address),
+  };
+};
+
+// 同一家客戶可能有好幾位聯絡人收到異動（主要聯絡人、備用窗口）：統一歸到主要聯絡人（slot 1），同一個客戶只寄一封
+const mainContactIds = async (q, cids) => {
+  if (cids.length === 0) return new Map();
+  const r = await q(`SELECT cc.id::text AS cid, m.id::text AS main FROM customer_contacts cc
+    JOIN customer_contacts m ON m.customer_id = cc.customer_id AND m.slot = 1 WHERE cc.id = ANY($1::bigint[])`, [cids]);
+  return new Map(r.rows.map((x) => [x.cid, x.main]));
 };
 
 // 處理一個群組：把「發送時間之前」累積的待寄異動合成信件，寫進寄件佇列。回傳寄出（排入佇列）幾封。
@@ -126,6 +148,10 @@ export const processRegion = async (q, regionId, { cutoffSql = 'now()', cutoffPa
     await q(`UPDATE notification_changes SET status = 'CANCELLED' WHERE id = ANY($1::bigint[])`, [rows.map((r) => r.id)]);
     return 0;
   }
+
+  // 客戶的異動歸到主要聯絡人底下，同一個客戶（主要聯絡人＋備用窗口）合成一封
+  const mainOf = await mainContactIds(q, [...new Set(rows.filter((r) => r.recipient_type !== 'EMPLOYEE' && r.cid).map((r) => r.cid))]);
+  for (const r of rows) if (r.recipient_type !== 'EMPLOYEE') r.cid = mainOf.get(r.cid) ?? r.cid;
 
   // 依收件人分組
   const byRecipient = new Map();
@@ -151,17 +177,17 @@ export const processRegion = async (q, regionId, { cutoffSql = 'now()', cutoffPa
     if (items.length === 0) continue;
 
     const who = await recipientInfo(q, first.recipient_type, isEmployee ? first.uid : first.cid);
-    if (!who.email) { // 沒有 email：記一筆失敗紀錄，這個版本不算寄出（不更新上次寄出的版本）
+    if (who.to.length === 0) { // 沒有 email：記一筆失敗紀錄，這個版本不算寄出（不更新上次寄出的版本）
       await q(`INSERT INTO email_outbox (to_email, subject, body, status, last_error, recipient_type, recipient_user_id, recipient_contact_id, recipient_name, region_id, leader_id, items)
         VALUES ('', $1, '', 'FAILED', '收件人沒有 email', $2, $3::bigint, $4::bigint, $5, $6::bigint, $7::bigint, $8::jsonb)`,
       [`Ecolab 異動通知（${dateLabel}）`, first.recipient_type, isEmployee ? first.uid : null, isEmployee ? null : first.cid, who.name, regionId, sender.leaderId, JSON.stringify(toLogItems(items))]);
       continue;
     }
     const mail = buildMail({ recipientType: first.recipient_type, recipientName: who.name, items, date: dateLabel });
-    await q(`INSERT INTO email_outbox (to_email, subject, body, html, status, recipient_type, recipient_user_id, recipient_contact_id, recipient_name, region_id, leader_id, items)
-      VALUES ($1, $2, $3, $4, 'QUEUED', $5, $6::bigint, $7::bigint, $8, $9::bigint, $10::bigint, $11::jsonb)`,
-    [who.email, mail.subject, mail.text, mail.html, first.recipient_type, isEmployee ? first.uid : null, isEmployee ? null : first.cid,
-      who.name, regionId, sender.leaderId, JSON.stringify(toLogItems(items))]);
+    await q(`INSERT INTO email_outbox (to_email, cc_email, subject, body, html, status, recipient_type, recipient_user_id, recipient_contact_id, recipient_name, region_id, leader_id, items)
+      VALUES ($1, $12, $2, $3, $4, 'QUEUED', $5, $6::bigint, $7::bigint, $8, $9::bigint, $10::bigint, $11::jsonb)`,
+    [who.to.join(', '), mail.subject, mail.text, mail.html, first.recipient_type, isEmployee ? first.uid : null, isEmployee ? null : first.cid,
+      who.name, regionId, sender.leaderId, JSON.stringify(toLogItems(items)), who.cc.length ? who.cc.join(', ') : null]);
     for (const it of items) { // 記下這次寄出的版本
       // eslint-disable-next-line no-await-in-loop
       await q(`INSERT INTO mail_task_state (recipient_key, task_id, last_action, snapshot) VALUES ($1, $2::bigint, $3, $4::jsonb)
@@ -176,7 +202,7 @@ export const processRegion = async (q, regionId, { cutoffSql = 'now()', cutoffPa
 // 實際寄出佇列裡到期的信；失敗隔 RETRY_MINUTES 分鐘重試，超過 MAX_ATTEMPTS 次就標失敗
 export const deliverOutbox = async (limit = 50) => {
   const picked = await withTransaction(async (q) => {
-    const r = await q(`SELECT id::text AS id, to_email, subject, body, html, attempts FROM email_outbox
+    const r = await q(`SELECT id::text AS id, to_email, cc_email, subject, body, html, attempts FROM email_outbox
       WHERE status = 'QUEUED' AND scheduled_at <= now() ORDER BY id LIMIT $1 FOR UPDATE SKIP LOCKED`, [limit]);
     if (r.rows.length) await q(`UPDATE email_outbox SET status = 'SENDING' WHERE id = ANY($1::bigint[])`, [r.rows.map((x) => x.id)]);
     return r.rows;
@@ -185,7 +211,7 @@ export const deliverOutbox = async (limit = 50) => {
   for (const m of picked) {
     try {
       // eslint-disable-next-line no-await-in-loop
-      await sendMail({ to: m.to_email, subject: m.subject, text: m.body, html: m.html ?? undefined });
+      await sendMail({ to: m.to_email, cc: m.cc_email || undefined, subject: m.subject, text: m.body, html: m.html ?? undefined });
       // eslint-disable-next-line no-await-in-loop
       await query(`UPDATE email_outbox SET status = 'SENT', attempts = attempts + 1, sent_at = now(), last_error = NULL WHERE id = $1::bigint`, [m.id]);
       sent += 1;
