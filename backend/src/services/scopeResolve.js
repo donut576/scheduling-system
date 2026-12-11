@@ -5,7 +5,7 @@
 //   副理：自己管的大區底下所有群組；也可以看（並代排班）互看大區的群組。
 //   主任：自己負責的群組所在的大區，同大區的其他主任可以互相編輯班表（大區 leaderScope 設為 GROUP 時收緊成只有自己的群組）；
 //         也可以看（並代排班）互看大區（例如北區↔桃竹區）。
-//   其他職位：只有自己所屬的群組。
+//   其他職位（一般員工等）：只能改自己所屬的群組；但可以「看」互看大區的客戶、班表總覽（不能代排班、不能改對方主檔）。
 //
 // 回傳：
 //   { all: true }
@@ -40,7 +40,13 @@ export const resolveScope = ({ role, ownRegionIds = [], managedZoneIds = [], zon
   const ownRegions = regions.filter((r) => own.has(id(r.id)));
   if (role !== 'LEADER') {
     const names = namesOf((r) => own.has(id(r.id)));
-    return { regionNames: names, dataRegionNames: names };
+    // 一般員工等其他職位：主檔資料仍只能改自己的群組，但客戶、班表總覽可以「看」互看大區（跟主任一樣，不能代排班）
+    const ownZoneIds = [...new Set(ownRegions.map((r) => id(r.zoneId)))];
+    const peers = new Set(
+      ownZoneIds.flatMap((z) => zoneById.get(z)?.peerZoneIds.map(id) ?? []).filter((z) => zoneById.has(z)),
+    );
+    const viewNames = namesOf((r) => own.has(id(r.id)) || peers.has(id(r.zoneId)));
+    return { regionNames: viewNames, dataRegionNames: names };
   }
 
   // 主任：每個自己的群組所在的大區各自決定範圍

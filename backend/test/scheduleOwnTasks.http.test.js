@@ -23,11 +23,15 @@ test('員工被指派到「別的轄區」的客戶，仍看得到自己的任�
   const server = createApp().listen(0);
   t.after(() => server.close());
   const base = `http://localhost:${server.address().port}/api/v1`;
-  const staff = (await pool.query(`SELECT u.id, rg.name AS region FROM users u JOIN regions rg ON rg.id = u.region_id WHERE u.employee_no = 'STAFF01'`)).rows[0];
-  // 找一個不屬於 STAFF01 轄區、且沒有證照限制的客戶（避免被證照警示擋住）
+  const staff = (await pool.query(`SELECT u.id, rg.name AS region, rg.zone_id FROM users u JOIN regions rg ON rg.id = u.region_id WHERE u.employee_no = 'STAFF01'`)).rows[0];
+  // 找一個不屬於 STAFF01 轄區、也不在其互看大區內（否則「互看班表總覽」會讓它看得到，非本測試要驗證的情境）、且沒有證照限制的客戶
   const out = (await pool.query(`SELECT c.id FROM customers c WHERE c.is_active AND c.license_restrictions = '{}' AND NOT EXISTS (
-      SELECT 1 FROM region_areas ra JOIN regions rg ON rg.id = ra.region_id
-      WHERE rg.name = $1 AND ra.city = c.city AND (ra.district IS NULL OR ra.district = c.district)) ORDER BY c.id LIMIT 1`, [staff.region])).rows[0];
+      SELECT 1 FROM area_zones az
+      WHERE az.city = c.city AND az.district = c.district
+        AND az.zone_id IN (
+          SELECT $1::bigint
+          UNION SELECT zp.peer_zone_id FROM zone_peers zp WHERE zp.zone_id = $1::bigint
+        )) ORDER BY c.id LIMIT 1`, [staff.zone_id])).rows[0];
   if (!out) return t.skip('找不到轄區外的客戶，略過');
   const mgr = await login(base, 'manager', 'manager123');
   const created = await call(base, 'POST', '/tasks', mgr, { branchId: String(out.id), taskType: 'CONTRACT', date: '2026-12-21',

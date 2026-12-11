@@ -66,9 +66,15 @@ test('範圍：同時負責兩個大區的群組時，範圍是兩個大區的�
   assert.deepEqual(s.regionNames, ['中早', '中晚', '嘉義']);
 });
 
-test('範圍：一般員工只看自己的群組；沒有群組什麼都看不到', () => {
+test('範圍：一般員工只看自己的群組（沒有互看大區時）；沒有群組什麼都看不到', () => {
   assert.deepEqual(resolveScope({ ...base, role: 'STAFF', ownRegionIds: [32] }), { regionNames: ['中晚'], dataRegionNames: ['中晚'] });
   assert.deepEqual(resolveScope({ ...base, role: 'STAFF', ownRegionIds: [] }), { regionNames: [], dataRegionNames: [] });
+});
+
+test('範圍：一般員工也能看（但不能代排班、不能改）互看大區的客戶與班表總覽；不會像主任一樣拿到整個大區', () => {
+  const s = resolveScope({ ...base, role: 'STAFF', ownRegionIds: [13] });
+  assert.deepEqual(s.regionNames, ['北晚', '桃一早', '桃竹晚']);
+  assert.deepEqual(s.dataRegionNames, ['北晚']);
 });
 
 test('範圍：已停用的群組（不在 regions 清單）不會出現', () => {
