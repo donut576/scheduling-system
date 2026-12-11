@@ -536,6 +536,10 @@ export default {
     onlyPestControlWarningContent:
       '此員工僅持有施藥證，缺乏其他安全衛生相關證照，指派任務前請留意資格是否足夠。',
     designatedLeavePermissionHint: '僅主任、副理或管理員可鍵入指定排休日期',
+    licensePermissionHint:
+      '以下為您目前持有的證照與生效日、到期日，僅供查看；如需異動，請洽主任協助修改。',
+    leaveAndLicensePermissionHint:
+      '以下「指定排休」與「證照」欄位僅供查看；如需安排排休或異動證照資料，請洽主任、副理或管理員協助處理。',
     groupRequired: '請選擇組別',
     groupPlaceholder: '請選擇組別',
     groupMultiPlaceholder: '請選擇組別（可多選）',

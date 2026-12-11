@@ -1,22 +1,33 @@
+.dash-chip-track {
+  display: flex;
+  gap: 2px;
+  background: #f0f0f0;
+  border-radius: 999px;
+  padding: 3px;
+  margin-bottom: 10px;
+}
 .dash-chip {
+  flex: 1;
   border: 0;
   cursor: pointer;
-  padding: 3px 12px;
-  border-radius: 14px;
+  padding: 6px 0;
+  border-radius: 999px;
   font-size: 13px;
-  background: #f0f0f0;
+  background: transparent;
   color: #262626;
-  transition: background 0.15s;
+  transition:
+    background 0.15s,
+    color 0.15s;
 }
 .dash-chip:hover {
-  background: #e4e4e4;
+  background: rgba(0, 0, 0, 0.06);
 }
 .dash-chip:active {
-  background: #d0d0d0;
+  background: rgba(0, 0, 0, 0.1);
 }
 .dash-chip[aria-pressed='true'] {
-  background: #262626;
-  color: #fff;
+  background: #fff;
+  color: #262626;
 }
 .dash-row {
   cursor: pointer;
@@ -34,6 +45,9 @@
   height: 24px;
   border-radius: 50%;
   color: #595959;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 .dash-nav-btn:hover {
   background: #f0f0f0;
@@ -226,6 +240,22 @@
 .dash-item:hover {
   background: #fafafa;
 }
+/* 個人任務列：窄螢幕改直式排列，時間從左側方塊改成上方小標籤，避免被壓縮擠成多餘換行 */
+@media (max-width: 480px) {
+  .dash-item--task .dash-d1--task {
+    flex-wrap: nowrap;
+  }
+  .dash-item--task .dash-d1-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  .dash-item--task .dash-ctag {
+    flex: none;
+  }
+}
+
 .dash-block {
   flex: none;
   width: 56px;

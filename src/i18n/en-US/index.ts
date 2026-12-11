@@ -539,6 +539,10 @@ export default {
       'This employee only holds the Pest Control license and lacks other safety-related licenses. Please verify qualifications before assigning tasks.',
     designatedLeavePermissionHint:
       'Only leaders, managers, or admins can enter Request time off (RTO) dates',
+    licensePermissionHint:
+      'This shows the licenses you currently hold along with their effective and expiry dates, for viewing only. To make changes, please ask a leader.',
+    leaveAndLicensePermissionHint:
+      'The "Request time off (RTO)" and "Licenses" sections below are for viewing only. For leave requests or license changes, please contact a leader, manager, or admin.',
     groupRequired: 'Please select group',
     groupPlaceholder: 'Select group',
     groupMultiPlaceholder: 'Select groups (multiple allowed)',

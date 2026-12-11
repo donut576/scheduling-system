@@ -16,6 +16,7 @@ import {
   message,
   DatePicker,
   Modal,
+  Divider,
 } from 'antd';
 import type { SelectProps } from 'antd';
 import { PlusOutlined, CloseOutlined, DeleteOutlined, WarningOutlined } from '@ant-design/icons';
@@ -399,7 +400,8 @@ const EmployeePage: FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [form] = Form.useForm<EmployeeFormData>();
-  const canEditLicense = user?.role === 'ADMIN' || user?.role === 'MANAGER';
+  const canEditLicense =
+    user?.role === 'ADMIN' || user?.role === 'MANAGER' || user?.role === 'LEADER';
   const watchedLicenses = (Form.useWatch('licenses', form) as string[] | undefined) ?? [];
   // 職位是主任時，組別可以多選；副理改選負責大區；行政、其他人員不屬於任何組別
   const watchedPosition = Form.useWatch('position', form) as string | undefined;
@@ -507,6 +509,7 @@ const EmployeePage: FC = () => {
   const deleteMutation = useDeleteEmployee();
 
   const [staffForm] = Form.useForm<EmployeeFormData>();
+  const watchedStaffLicenses = (Form.useWatch('licenses', staffForm) as string[] | undefined) ?? [];
 
   // Wraps useEmployeeList to satisfy BaseTable's queryHook signature
   function useEmployeeListQuery(): QueryResult<PaginatedResponse<Employee>> {
@@ -576,6 +579,7 @@ const EmployeePage: FC = () => {
           (currentStaffEmployee.licenses ?? []).length > 0
             ? currentStaffEmployee.licenses
             : ['NONE'],
+        licenseDetails: getLicenseItems(currentStaffEmployee),
       });
     }
   }, [currentStaffEmployee, isStaff, staffForm]);
@@ -929,6 +933,15 @@ const EmployeePage: FC = () => {
               >
                 <Input placeholder={t('employee.emailPlaceholder')} />
               </Form.Item>
+
+              <div style={{ textAlign: 'right', marginBottom: 8 }}>
+                <Button type="primary" loading={updateMutation.isPending} onClick={handleStaffSave}>
+                  儲存
+                </Button>
+              </div>
+
+              <Divider>以下僅供查看</Divider>
+
               <Form.Item
                 name="employeeNo"
                 label={t('employee.employeeNo')}
@@ -950,67 +963,35 @@ const EmployeePage: FC = () => {
                 </Row>
               </Form.Item>
 
+              <Alert
+                type="info"
+                showIcon
+                message={t('employee.leaveAndLicensePermissionHint')}
+                style={{ marginBottom: 12 }}
+              />
+
               <Form.Item label={t('employee.designatedLeave')}>
-                <Alert
-                  type="info"
-                  showIcon
-                  message="此欄位僅限主任以上職位編輯"
-                  description="員工個人如需安排指定排休或特休，請向直屬主任提出申請由主任統一排定。"
-                  style={{ marginBottom: 12 }}
-                />
                 <Form.Item name="leaves" initialValue={[]}>
                   <DesignatedLeavesEditor disabled={true} />
                 </Form.Item>
               </Form.Item>
 
-              <Form.Item
-                name="licenses"
-                label={t('employee.licenses')}
-                initialValue={['NONE']}
-                rules={[
-                  {
-                    validator: (_rule, value: LicenseType[] = []) => {
-                      if (hasLicenseConflict(value)) {
-                        return Promise.reject(new Error(t('employee.licenseConflict')));
-                      }
-                      return Promise.resolve();
-                    },
-                  },
-                ]}
-              >
-                <Select
-                  mode="multiple"
-                  placeholder={t('employee.licensesPlaceholder')}
-                  options={localizedLicenseOptions}
-                  allowClear
-                  onChange={(selectedValues: LicenseType[]) => {
-                    let newValues = selectedValues;
-                    if (selectedValues.includes('NONE')) {
-                      if (selectedValues[selectedValues.length - 1] === 'NONE') {
-                        newValues = ['NONE'];
-                      } else {
-                        newValues = selectedValues.filter((v) => v !== 'NONE');
-                      }
-                    }
-                    if (newValues.length === 0) {
-                      newValues = ['NONE'];
-                    }
-                    staffForm.setFieldsValue({ licenses: newValues });
-                  }}
-                />
+              <Form.Item label={t('employee.licenses')}>
+                <Form.Item name="licenses" initialValue={['NONE']} hidden>
+                  <Select mode="multiple" options={localizedLicenseOptions} />
+                </Form.Item>
+                {watchedStaffLicenses.filter((c) => c !== 'NONE').length === 0 ? (
+                  <Tag>{t('customer.licenseNone')}</Tag>
+                ) : (
+                  <Form.Item name="licenseDetails" initialValue={[]} noStyle>
+                    <LicensePeriodEditor
+                      licenses={watchedStaffLicenses}
+                      getLabel={(c) => getLicenseLabel(c, t)}
+                      disabled
+                    />
+                  </Form.Item>
+                )}
               </Form.Item>
-
-              <div style={{ marginTop: 24, textAlign: 'right' }}>
-                <Button
-                  type="primary"
-                  size="large"
-                  loading={updateMutation.isPending}
-                  onClick={handleStaffSave}
-                  style={{ minWidth: 140 }}
-                >
-                  儲存個人資料
-                </Button>
-              </div>
             </Form>
           </Card>
         </div>
