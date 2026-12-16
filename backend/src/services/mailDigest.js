@@ -46,7 +46,7 @@ export const resolveLabel = (last, changes, isEmployee = false) => {
   return fields.length ? { action: 'UPDATED', state: latest.detail.after, changedFields: fields, previous: last.snapshot } : null;
 };
 
-// 信裡一行：日期 時間 集團・分店　內容　地址
+// 信裡一行：日期 時間 集團・分店　內容　地址（沒有範本時的預設寫法）
 const lineOf = (it) => {
   const s = it.state;
   const parts = [`${mmdd(s.date)} ${timeText(s)}`.trim(), `${s.groupName}・${s.branchName}`, contentText(s.contents), s.address].filter(Boolean);
@@ -57,27 +57,62 @@ const lineOf = (it) => {
   return text;
 };
 
+// 套用範本的 {{變數}}（通知設定頁可編輯的五段式範本）
+const VAR_PATTERN = /\{\{([^}]+)\}\}/g;
+const fillVars = (text, vars) => (text ?? '').replace(VAR_PATTERN, (_, k) => (Object.prototype.hasOwnProperty.call(vars, k) ? vars[k] : ''));
+
+// 信裡一行：用範本的新增／修改／取消分段組出來（異動欄位仍自動附在修改行最後，不用額外放變數）
+const lineFromTemplate = (it, template) => {
+  const s = it.state;
+  const vars = {
+    服務時間: `${mmdd(s.date)} ${timeText(s)}`.trim(),
+    服務地址: s.address ?? '',
+    客戶名稱: `${s.groupName}・${s.branchName}`,
+    內容: contentText(s.contents),
+  };
+  if (it.action === 'UPDATED' && it.previous) {
+    vars.原時間 = `${mmdd(it.previous.date ?? s.date)} ${timeText(it.previous)}`.trim();
+    vars.新時間 = vars.服務時間;
+  }
+  const block = it.action === 'CREATED' ? template.createdBlock : it.action === 'UPDATED' ? template.updatedBlock : template.canceledBlock;
+  let text = fillVars(block, vars);
+  if (it.action === 'UPDATED') {
+    text += `（${[...new Set(it.changedFields.map((f) => FIELD_LABEL[f] ?? f))].join('、')}已更動）`;
+  }
+  return text;
+};
+
 const sortItems = (items) => [...items].sort((a, b) =>
   `${a.state.date}${a.state.startTime ?? '99:99'}`.localeCompare(`${b.state.date}${b.state.startTime ?? '99:99'}`));
 
-// 組出信件（主旨、純文字、HTML）
-export const buildMail = ({ recipientType, recipientName, items, date }) => {
+// 組出信件（主旨、純文字、HTML）。template：通知設定頁編輯的範本（CUSTOMER_NOTIFY／EMPLOYEE_DISPATCH），
+// 沒帶（例如還沒建資料庫範本時）就沿用原本寫死的預設內容，確保永遠寄得出信。
+export const buildMail = ({ recipientType, recipientName, items, date, template }) => {
   const isCustomer = recipientType === 'CUSTOMER';
-  const subject = isCustomer ? `Ecolab 服務異動通知（${date}）` : `Ecolab 您的排班異動（${date}）`;
+  const subject = template?.subject
+    ? fillVars(template.subject, { 日期: date })
+    : (isCustomer ? `Ecolab 服務異動通知（${date}）` : `Ecolab 您的排班異動（${date}）`);
+  const header = template?.header
+    ? fillVars(template.header, { 客戶名稱: recipientName, 員工姓名: recipientName, 日期: date })
+    : `${recipientName} 您好，以下是 ${date} 的${isCustomer ? '服務' : '排班'}異動：`;
+  const footer = template
+    ? (template.footer ?? '')
+    : (isCustomer ? '若有任何時間調整需求，請隨時與我們聯絡。' : '請準時前往處理並於完成後更新狀態。');
   const sections = ['CREATED', 'UPDATED', 'CANCELED']
     .map((a) => ({ action: a, rows: sortItems(items.filter((i) => i.action === a)) }))
     .filter((s) => s.rows.length);
+  const lineOfItem = (it) => (template ? lineFromTemplate(it, template) : lineOf(it));
   const text = [
-    `${recipientName} 您好，以下是 ${date} 的${isCustomer ? '服務' : '排班'}異動：`,
-    ...sections.flatMap((s) => ['', `【${ACTION_TEXT[s.action]}】`, ...s.rows.map((r) => `・${lineOf(r)}`)]),
+    header,
+    ...sections.flatMap((s) => ['', `【${ACTION_TEXT[s.action]}】`, ...s.rows.map((r) => `・${lineOfItem(r)}`)]),
     '',
-    isCustomer ? '若有任何時間調整需求，請隨時與我們聯絡。' : '請準時前往處理並於完成後更新狀態。',
+    footer,
   ].join('\n');
   const esc = (v) => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   const html = [
-    `<p>${esc(recipientName)} 您好，以下是 ${esc(date)} 的${isCustomer ? '服務' : '排班'}異動：</p>`,
-    ...sections.map((s) => `<p><b>${ACTION_TEXT[s.action]}</b></p><ul>${s.rows.map((r) => `<li>${esc(lineOf(r))}</li>`).join('')}</ul>`),
-    `<p>${isCustomer ? '若有任何時間調整需求，請隨時與我們聯絡。' : '請準時前往處理並於完成後更新狀態。'}</p>`,
+    `<p>${esc(header)}</p>`,
+    ...sections.map((s) => `<p><b>${ACTION_TEXT[s.action]}</b></p><ul>${s.rows.map((r) => `<li>${esc(lineOfItem(r))}</li>`).join('')}</ul>`),
+    `<p>${esc(footer)}</p>`,
   ].join('\n');
   return { subject, text, html };
 };
@@ -143,6 +178,11 @@ export const processRegion = async (q, regionId, { cutoffSql = 'now()', cutoffPa
   if (rows.length === 0) return 0;
   const { today } = await taipeiNow(q);
   const dateLabel = mmdd(today);
+  // 通知設定頁編輯的範本：同一批次先查一次，等下依收件人類型（客戶／員工）各自套用
+  const templateRows = (await q(`SELECT type, subject, header, created_block AS "createdBlock",
+      updated_block AS "updatedBlock", canceled_block AS "canceledBlock", footer
+    FROM notification_templates WHERE type IN ('CUSTOMER_NOTIFY', 'EMPLOYEE_DISPATCH')`)).rows;
+  const templateByType = new Map(templateRows.map((t) => [t.type, t]));
 
   if (!sender.enabled) { // 這位主任關閉了自動通知：這批異動不寄（之後重新開啟，仍會跟上次寄出的版本比對）
     await q(`UPDATE notification_changes SET status = 'CANCELLED' WHERE id = ANY($1::bigint[])`, [rows.map((r) => r.id)]);
@@ -183,7 +223,9 @@ export const processRegion = async (q, regionId, { cutoffSql = 'now()', cutoffPa
       [`Ecolab 異動通知（${dateLabel}）`, first.recipient_type, isEmployee ? first.uid : null, isEmployee ? null : first.cid, who.name, regionId, sender.leaderId, JSON.stringify(toLogItems(items))]);
       continue;
     }
-    const mail = buildMail({ recipientType: first.recipient_type, recipientName: who.name, items, date: dateLabel });
+    
+    const template = templateByType.get(isEmployee ? 'EMPLOYEE_DISPATCH' : 'CUSTOMER_NOTIFY');
+    const mail = buildMail({ recipientType: first.recipient_type, recipientName: who.name, items, date: dateLabel, template });
     await q(`INSERT INTO email_outbox (to_email, cc_email, subject, body, html, status, recipient_type, recipient_user_id, recipient_contact_id, recipient_name, region_id, leader_id, items)
       VALUES ($1, $12, $2, $3, $4, 'QUEUED', $5, $6::bigint, $7::bigint, $8, $9::bigint, $10::bigint, $11::jsonb)`,
     [who.to.join(', '), mail.subject, mail.text, mail.html, first.recipient_type, isEmployee ? first.uid : null, isEmployee ? null : first.cid,
