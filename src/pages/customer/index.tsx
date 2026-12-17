@@ -266,7 +266,7 @@ const CustomerPage: FC = () => {
   const hasCustomerDelete = usePermissionStore((state) => state.hasPermission('customer:delete'));
 
   // 取得全量客戶資料，供 AutoComplete 動態產生集團與分店模糊搜尋下拉選單
-  const allCustomerQuery = useCustomerList({ page: 1, pageSize: 200 });
+  const allCustomerQuery = useCustomerList({ page: 1, pageSize: 1000 });
 
   const customerSearchOptions = useMemo(() => {
     const list = allCustomerQuery.data?.list ?? [];

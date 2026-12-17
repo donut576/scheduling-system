@@ -2,12 +2,14 @@
  * 下拉選單字典資料 store
  *
  * 集中管理任務類型、班次、路線、證照、職位、群組等下拉選單選項資料。
- * 預設值取自 constants，未來可透過 loadDict 由後端 API 覆寫，
+ * 預設值取自 constants；接真後端時登入後由 loadDict 向 GET /dict 取得資料庫的班別與任務內容並覆寫，
  * 並以 persist middleware 將部分資料快取於 localStorage。
  */
 import { create } from 'zustand';
 import { persist, createJSONStorage } from 'zustand/middleware';
 import type { SelectOption } from '@/types/common';
+import { dictApi } from '@/api/dict';
+import { isRealApi } from '@/utils/dataSource';
 import {
   TASK_TYPE_OPTIONS,
   TASK_CONTENT_OPTIONS,
@@ -37,7 +39,7 @@ interface DictState {
   version: string;
 
   // Actions
-  /** 從後端載入字典資料（目前尚未接上 API，先以本地常數為預設值） */
+  /** 從後端載入班別與任務內容；失敗時維持目前的選項。模擬資料模式不載入 */
   loadDict: () => Promise<void>;
   /** 設定班次選項 */
   setShifts: (shifts: SelectOption[]) => void;
@@ -46,6 +48,10 @@ interface DictState {
   /** 設定群組選項 */
   setGroups: (groups: SelectOption[]) => void;
 }
+
+/** 內容沒變就沿用原本的陣列：任務表單會在選項陣列改變時重設欄位，避免填到一半被清掉 */
+const keepIfSame = (current: SelectOption[], next?: SelectOption[]): SelectOption[] =>
+  !next?.length || JSON.stringify(current) === JSON.stringify(next) ? current : next;
 
 /** 下拉選單字典資料 store（persist 至 localStorage） */
 export const useDictStore = create<DictState>()(
@@ -61,10 +67,16 @@ export const useDictStore = create<DictState>()(
       version: '1.0.0',
 
       loadDict: async () => {
-        // In production, fetch from API: GET /api/v1/dict
-        // For now, use local constants as defaults
-        // const response = await apiInstance.get('/dict');
-        // set({ shifts: response.data.data.shifts, ... });
+        if (!isRealApi) return;
+        try {
+          const { shifts, contents } = (await dictApi.get()).data.data;
+          set((state) => ({
+            shifts: keepIfSame(state.shifts, shifts),
+            contents: keepIfSame(state.contents, contents),
+          }));
+        } catch (error) {
+          console.error('載入下拉選單字典失敗，沿用目前的選項', error);
+        }
       },
 
       setShifts: (shifts: SelectOption[]) => set({ shifts }),

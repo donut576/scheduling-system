@@ -18,7 +18,6 @@ import {
   Modal,
   Divider,
 } from 'antd';
-import type { SelectProps } from 'antd';
 import { PlusOutlined, CloseOutlined, DeleteOutlined, WarningOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import type { Dayjs } from 'dayjs';
@@ -55,6 +54,7 @@ import { buildLicenseDetails } from '@/utils/licenseExpiry';
 import type { LicenseType } from '@/types/alert';
 import type { PaginatedResponse } from '@/types/common';
 import { useRegionAreas } from '@/queries/useRegionQueries';
+import { toRegionOptions } from '@/utils/regionOptions';
 import {
   addPeriod,
   expandPeriods,
@@ -411,19 +411,7 @@ const EmployeePage: FC = () => {
   const { data: regionData } = useRegionAreas();
 
   // 組別選單：依大區分組，值是群組 id
-  const localizedAreaOptions = useMemo<NonNullable<SelectProps['options']>>(() => {
-    const regions = regionData?.regions ?? [];
-    const zones = regionData?.zones ?? [];
-    if (zones.length === 0) return regions.map((r) => ({ label: r.name, value: r.id }));
-    return zones
-      .map((z) => ({
-        label: z.name,
-        options: regions
-          .filter((r) => r.zoneId === z.id)
-          .map((r) => ({ label: r.name, value: r.id })),
-      }))
-      .filter((g) => g.options.length > 0);
-  }, [regionData]);
+  const localizedAreaOptions = useMemo(() => toRegionOptions(regionData), [regionData]);
 
   // 大區選單（副理負責的大區）
   const zoneOptions = useMemo(
@@ -444,7 +432,7 @@ const EmployeePage: FC = () => {
   // 取得員工資料（組長僅撈取所屬組別，經理/管理員撈取全量），供 AutoComplete 動態產生姓名與員工編號模糊搜尋
   const allEmployeeQuery = useEmployeeList({
     page: 1,
-    pageSize: 200,
+    pageSize: 500,
     area: isLeader ? leaderArea : undefined,
   });
 
@@ -534,7 +522,7 @@ const EmployeePage: FC = () => {
     return isLeader ? { ...query, data } : query;
   }
 
-  const { data: allEmployeesData } = useEmployeeList({ page: 1, pageSize: 100 });
+  const { data: allEmployeesData } = useEmployeeList({ page: 1, pageSize: 500 });
   const currentStaffEmployee = useMemo(() => {
     if (!isStaff) return null;
     return (

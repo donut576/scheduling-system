@@ -84,11 +84,11 @@ describe('EmployeeSelect', () => {
     onChange = vi.fn();
   });
 
-  it('renders the filter controls (地區 & 班別 & 證照) and a toggle button per employee', () => {
+  it('renders the filter controls (轄區 & 證照) and a toggle button per employee', () => {
     renderWithProvider(<EmployeeSelect value={[]} onChange={onChange} />);
 
-    expect(screen.getByText('地區')).toBeInTheDocument();
-    expect(screen.getByText('班別')).toBeInTheDocument();
+    expect(screen.getByText('轄區')).toBeInTheDocument();
+    expect(screen.queryByText('班別')).not.toBeInTheDocument();
     expect(screen.getByText('證照')).toBeInTheDocument();
 
     expect(screen.getByRole('group', { name: '指派員工' })).toBeInTheDocument();
@@ -146,23 +146,15 @@ describe('EmployeeSelect', () => {
     expect(onChange).toHaveBeenCalledWith(['emp-1']);
   });
 
-  it('filters the visible employees by area and shift', async () => {
+  it('模擬資料模式：依舊的地區名稱篩選', async () => {
     const user = userEvent.setup();
     renderWithProvider(<EmployeeSelect value={[]} onChange={onChange} />);
 
-    const areaFilter = screen.getByRole('combobox', { name: '篩選地區' });
-    await user.click(areaFilter);
+    await user.click(screen.getByRole('combobox', { name: '篩選轄區' }));
     await user.click(await screen.findByTitle('台北'));
 
     expect(screen.getByTestId('employee-tag-emp-1')).toBeInTheDocument();
     expect(screen.getByTestId('employee-tag-emp-3')).toBeInTheDocument();
     expect(screen.queryByTestId('employee-tag-emp-2')).not.toBeInTheDocument();
-
-    const shiftFilter = screen.getByRole('combobox', { name: '篩選班別' });
-    await user.click(shiftFilter);
-    await user.click(await screen.findByTitle('早班'));
-
-    expect(screen.getByTestId('employee-tag-emp-1')).toBeInTheDocument();
-    expect(screen.getByTestId('employee-tag-emp-3')).toBeInTheDocument();
   });
 });

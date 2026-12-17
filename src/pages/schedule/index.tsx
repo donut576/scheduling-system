@@ -12,7 +12,7 @@ import {
   Badge,
   message,
 } from 'antd';
-import type { TabsProps } from 'antd';
+import type { SelectProps, TabsProps } from 'antd';
 import {
   LeftOutlined,
   RightOutlined,
@@ -37,7 +37,10 @@ import { useUserStore } from '@/stores/useUserStore';
 import { useCustomerGroups } from '@/queries/useCustomerQueries';
 import { useEmployeeList } from '@/queries/useEmployeeQueries';
 import { useTaskDetail, useUpdateTask, useTaskList } from '@/queries/useTaskQueries';
-import { AREA_OPTIONS, EMPLOYEE_SHIFT_OPTIONS } from '@/constants/groups';
+import { AREA_OPTIONS } from '@/constants/groups';
+import { useRegionAreas } from '@/queries/useRegionQueries';
+import { useDictStore } from '@/stores/useDictStore';
+import { toRegionOptions } from '@/utils/regionOptions';
 import { isAddressInRegion, normalizeRegion } from '@/utils/regionMapping';
 import { isRealApi, LEGACY_DEFAULT_AREA } from '@/utils/dataSource';
 import { formatTaskContents } from '@/constants/taskStatus';
@@ -96,6 +99,7 @@ const SchedulePage: FC = () => {
   const [groupId, setGroupId] = useState<string | undefined>(undefined);
   const [branchId, setBranchId] = useState<string | undefined>(undefined);
   const [employeeId, setEmployeeId] = useState<string | undefined>(undefined);
+  // 轄區：真後端是轄區 id；模擬資料是舊的地區名稱
   const [selectedArea, setSelectedArea] = useState<string | undefined>(undefined);
   const [selectedShift, setSelectedShift] = useState<string | undefined>(undefined);
 
@@ -113,6 +117,14 @@ const SchedulePage: FC = () => {
   const [isDraggingEvent, setIsDraggingEvent] = useState(false);
   const [draggingUnscheduledTask, setDraggingUnscheduledTask] = useState<Task | null>(null);
   const [copyModalOpen, setCopyModalOpen] = useState(false);
+
+  // 轄區選項讀資料庫（與「轄區範圍」頁同一份），班別選項來自後端字典
+  const { data: regionData } = useRegionAreas();
+  const areaOptions = useMemo<NonNullable<SelectProps['options']>>(
+    () => (isRealApi ? toRegionOptions(regionData) : [...AREA_OPTIONS]),
+    [regionData],
+  );
+  const shiftOptions = useDictStore((state) => state.shifts);
 
   // 查詢客戶集團與員工清單
   const { data: customerGroups } = useCustomerGroups();
@@ -185,7 +197,11 @@ const SchedulePage: FC = () => {
     );
     const activeArea = isLeader ? leaderArea : selectedArea;
     if (activeArea) {
-      list = list.filter((e) => e.area === activeArea || e.groupName?.includes(activeArea));
+      list = list.filter((e) =>
+        isRealApi
+          ? e.groupId === activeArea || e.groupIds?.includes(activeArea)
+          : e.area === activeArea || e.groupName?.includes(activeArea),
+      );
     }
     if (selectedShift) {
       list = list.filter((e) => e.shift === selectedShift || e.groupName?.includes(selectedShift));
@@ -382,6 +398,12 @@ const SchedulePage: FC = () => {
     }
 
     // employee dimension
+    if (isRealApi) {
+      return {
+        employeeId: employeeId || undefined,
+        areaId: selectedArea || undefined,
+      };
+    }
     const matchedEmployee = employees.find(
       (e) =>
         (selectedArea && e.area === selectedArea && selectedShift && e.shift === selectedShift) ||
@@ -1619,30 +1641,33 @@ const SchedulePage: FC = () => {
                           {t('schedule.areaLabel')}
                         </span>
                         <Select
-                          aria-label="地區篩選"
+                          aria-label="轄區篩選"
                           placeholder={t('schedule.selectAreaPlaceholder')}
                           allowClear
                           style={{ width: 140 }}
-                          options={AREA_OPTIONS}
+                          options={areaOptions}
                           value={selectedArea}
                           onChange={setSelectedArea}
                         />
                       </div>
                     )}
-                    <div className="schedule-filter-item">
-                      <span className="schedule-filter-label" style={{ marginRight: 6 }}>
-                        {t('schedule.shiftLabel')}
-                      </span>
-                      <Select
-                        aria-label={t('schedule.shiftFilter')}
-                        placeholder={t('schedule.selectShiftPlaceholder')}
-                        allowClear
-                        style={{ width: 140 }}
-                        options={EMPLOYEE_SHIFT_OPTIONS}
-                        value={selectedShift}
-                        onChange={setSelectedShift}
-                      />
-                    </div>
+                    {/* 轄區名稱已包含班別（北早、桃竹晚…）；主任沒有轄區選單，保留班別 */}
+                    {(!isRealApi || isLeader) && (
+                      <div className="schedule-filter-item">
+                        <span className="schedule-filter-label" style={{ marginRight: 6 }}>
+                          {t('schedule.shiftLabel')}
+                        </span>
+                        <Select
+                          aria-label={t('schedule.shiftFilter')}
+                          placeholder={t('schedule.selectShiftPlaceholder')}
+                          allowClear
+                          style={{ width: 140 }}
+                          options={shiftOptions}
+                          value={selectedShift}
+                          onChange={setSelectedShift}
+                        />
+                      </div>
+                    )}
                   </Space>
                 )}
               </div>

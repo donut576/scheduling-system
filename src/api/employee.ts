@@ -1,6 +1,7 @@
 // 員工（Employee）相關 API 呼叫層
 // 提供員工清單查詢、詳細資料查詢、新增、更新與刪除等操作
 import apiInstance from './instance';
+import { fetchAllPages } from './fetchAllPages';
 import type { Employee, LeavePeriod, LicenseDetail } from '@/types/employee';
 import type { ApiResponse, PaginatedResponse } from '@/types/common';
 
@@ -39,7 +40,14 @@ export interface EmployeeFormData {
 export const employeeApi = {
   // 取得分頁員工清單
   list: (params: EmployeeListParams, signal?: AbortSignal) =>
-    apiInstance.get<ApiResponse<PaginatedResponse<Employee>>>('/employees', { params, signal }),
+    fetchAllPages(
+      (p: EmployeeListParams) =>
+        apiInstance.get<ApiResponse<PaginatedResponse<Employee>>>('/employees', {
+          params: p,
+          signal,
+        }),
+      params,
+    ),
 
   // 取得指定 id 的員工詳細資料
   detail: (id: string, signal?: AbortSignal) =>

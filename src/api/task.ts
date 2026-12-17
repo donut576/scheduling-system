@@ -1,6 +1,7 @@
 // 任務（Task）相關 API 呼叫層
 // 提供任務清單查詢、詳細資料查詢、新增、更新、驗證與警示覆寫等操作
 import apiInstance from './instance';
+import { fetchAllPages } from './fetchAllPages';
 import type { Task, TaskFormData, TaskListParams } from '@/types/task';
 import type { AlertValidationResult } from '@/types/alert';
 import type { ApiResponse, PaginatedResponse } from '@/types/common';
@@ -8,7 +9,11 @@ import type { ApiResponse, PaginatedResponse } from '@/types/common';
 export const taskApi = {
   // 取得分頁任務清單
   list: (params: TaskListParams, signal?: AbortSignal) =>
-    apiInstance.get<ApiResponse<PaginatedResponse<Task>>>('/tasks', { params, signal }),
+    fetchAllPages(
+      (p: TaskListParams) =>
+        apiInstance.get<ApiResponse<PaginatedResponse<Task>>>('/tasks', { params: p, signal }),
+      params,
+    ),
 
   // 取得指定 id 的任務詳細資料
   detail: (id: string, signal?: AbortSignal) =>

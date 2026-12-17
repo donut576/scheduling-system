@@ -1,6 +1,7 @@
 // 客戶（Customer）相關 API 呼叫層
 // 提供客戶清單查詢、群組查詢、新增、更新與刪除等操作
 import apiInstance from './instance';
+import { fetchAllPages } from './fetchAllPages';
 import type { BackupContact, Customer, CustomerGroup } from '@/types/customer';
 import type { ApiResponse, PaginatedResponse } from '@/types/common';
 
@@ -36,7 +37,14 @@ export interface CustomerFormData {
 export const customerApi = {
   // 取得分頁客戶清單
   list: (params: CustomerListParams, signal?: AbortSignal) =>
-    apiInstance.get<ApiResponse<PaginatedResponse<Customer>>>('/customers', { params, signal }),
+    fetchAllPages(
+      (p: CustomerListParams) =>
+        apiInstance.get<ApiResponse<PaginatedResponse<Customer>>>('/customers', {
+          params: p,
+          signal,
+        }),
+      params,
+    ),
 
   // 取得所有客戶群組清單
   groups: (signal?: AbortSignal) =>

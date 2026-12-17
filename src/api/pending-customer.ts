@@ -1,6 +1,7 @@
 // 待處理客戶（Pending Customer）相關 API 呼叫層
 // 提供待處理客戶清單查詢、新增、更新，以及轉換為正式任務等操作
 import apiInstance from './instance';
+import { fetchAllPages } from './fetchAllPages';
 import type { PendingCustomer } from '@/types/customer';
 import type { ApiResponse, PaginatedResponse } from '@/types/common';
 import type { RecurrenceRule, TaskType } from '@/types/task';
@@ -53,10 +54,14 @@ export interface ConvertToTaskData {
 export const pendingCustomerApi = {
   // 取得分頁待處理客戶清單
   list: (params: PendingCustomerListParams, signal?: AbortSignal) =>
-    apiInstance.get<ApiResponse<PaginatedResponse<PendingCustomer>>>('/pending-customers', {
+    fetchAllPages(
+      (p: PendingCustomerListParams) =>
+        apiInstance.get<ApiResponse<PaginatedResponse<PendingCustomer>>>('/pending-customers', {
+          params: p,
+          signal,
+        }),
       params,
-      signal,
-    }),
+    ),
 
   // 新增一筆待處理客戶資料
   create: (data: PendingCustomerFormData) =>

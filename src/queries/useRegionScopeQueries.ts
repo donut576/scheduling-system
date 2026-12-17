@@ -8,6 +8,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import axios from 'axios';
 import { message } from 'antd';
 import { regionScopeApi } from '@/api/regionScope';
+import { regionKeys } from './useRegionQueries';
 import type { RegionScopeData, RegionScopeGroup, Zone } from '@/types/regionScope';
 
 export const regionScopeKeys = {
@@ -34,7 +35,11 @@ function useWrite<TInput>(run: (input: TInput) => Promise<unknown>) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: run,
-    onSuccess: () => qc.invalidateQueries({ queryKey: regionScopeKeys.all }),
+    onSuccess: () => {
+      // 其他頁面的轄區下拉選單（useRegionAreas）快取 10 分鐘，這裡改了就要一起重抓
+      void qc.invalidateQueries({ queryKey: regionKeys.all });
+      return qc.invalidateQueries({ queryKey: regionScopeKeys.all });
+    },
     onError: (error) => {
       notifyConflict(error);
       // 衝突或資料已變動時，重新抓一次讓畫面回到最新狀態
