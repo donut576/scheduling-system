@@ -786,5 +786,9 @@ export default {
     timeRange: 'Time of day',
     summary: '{{tasks}} tasks at {{places}} locations',
     empty: 'No tasks match the filters',
+    taskListTitle: 'Task list',
+    routeColumn: 'Route',
+    routeUnset: 'Unassigned',
+    routeUpdateFailed: 'Could not update the route. Please try again.',
   },
 };

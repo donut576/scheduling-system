@@ -13,6 +13,8 @@ export interface MapViewProps {
   center?: { lat: number; lng: number };
   zoom?: number;
   markerColorByCustomerId?: Record<string, string>;
+  /** 標記圓圈正中央顯示的文字（例如路次編號「1」「2」，或未指定時的「?」），未提供時不顯示 */
+  markerBadgeByCustomerId?: Record<string, string>;
   onMarkerClick?: (customer: Customer) => void;
   /** 自訂彈出視窗的整個內容（例如任務詳細）；未提供時顯示預設的集團、分店、地址 */
   renderPopup?: (customer: Customer) => ReactNode;
@@ -117,6 +119,7 @@ const MapView: FC<MapViewProps> = ({
   center,
   zoom = DEFAULT_ZOOM,
   markerColorByCustomerId = {},
+  markerBadgeByCustomerId = {},
   onMarkerClick,
   renderPopup,
 }) => {
@@ -185,6 +188,7 @@ const MapView: FC<MapViewProps> = ({
           <CameraSync center={center} zoom={zoom} />
           {markers.map((customer) => {
             const markerColor = markerColorByCustomerId[customer.id] ?? ECOLAB_BLUE;
+            const badge = markerBadgeByCustomerId[customer.id];
 
             return (
               <AdvancedMarker
@@ -200,14 +204,32 @@ const MapView: FC<MapViewProps> = ({
                   data-testid={`map-marker-${customer.id}`}
                   data-color={markerColor}
                   style={{
-                    width: 22,
-                    height: 22,
+                    width: 26,
+                    height: 26,
                     borderRadius: '50%',
                     background: markerColor,
                     border: '3px solid #fff',
                     boxShadow: '0 1px 5px rgba(0, 0, 0, 0.55)',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
                   }}
-                />
+                >
+                  {badge && (
+                    <span
+                      data-testid={`map-marker-badge-${customer.id}`}
+                      style={{
+                        color: '#fff',
+                        fontSize: 13,
+                        fontWeight: 700,
+                        lineHeight: 1,
+                        textShadow: '0 1px 2px rgba(0, 0, 0, 0.6)',
+                      }}
+                    >
+                      {badge}
+                    </span>
+                  )}
+                </div>
               </AdvancedMarker>
             );
           })}

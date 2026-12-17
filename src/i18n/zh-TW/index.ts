@@ -779,5 +779,9 @@ export default {
     timeRange: '時段',
     summary: '共 {{tasks}} 項任務、{{places}} 個地點',
     empty: '目前沒有符合條件的任務',
+    taskListTitle: '任務列表',
+    routeColumn: '路次',
+    routeUnset: '未指定',
+    routeUpdateFailed: '路次更新失敗，請稍後再試',
   },
 };
