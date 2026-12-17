@@ -15,6 +15,7 @@ import { AppError, ERROR_CODES } from '../utils/response.js';
 // 流程：先把信寫進寄件佇列（email_outbox）並更新「上次寄出的版本」，再從佇列實際寄出（失敗會重試）。
 
 export const MAIL_LOG_DAYS = 7;          // 發送紀錄留幾天
+const NO_EMAIL_ERROR = '收件人沒有 email';
 export const DEFAULT_SEND_TIME = '17:00'; // 主任沒設定、或系統沒設預設時用
 export const MAX_ATTEMPTS = 3;            // 寄信失敗最多試幾次
 export const RETRY_MINUTES = 10;          // 失敗後隔多久重試
@@ -121,7 +122,7 @@ export const buildMail = ({ recipientType, recipientName, items, date, template 
 export const toLogItems = (items) => sortItems(items).map((i) => ({
   action: i.action, taskDate: i.state.date, taskTime: i.state.timeMode === 'FLEXIBLE' ? undefined : hhmm(i.state.startTime),
   flexible: i.state.timeMode === 'FLEXIBLE', groupName: i.state.groupName, branchName: i.state.branchName,
-  contents: i.state.contents, taskId: i.state.id,
+  shift: i.state.shift ?? undefined, contents: i.state.contents, taskId: i.state.id,
 }));
 
 // ---------- 資料庫 ----------
@@ -219,7 +220,7 @@ export const processRegion = async (q, regionId, { cutoffSql = 'now()', cutoffPa
     const who = await recipientInfo(q, first.recipient_type, isEmployee ? first.uid : first.cid);
     if (who.to.length === 0) { // 沒有 email：記一筆失敗紀錄，這個版本不算寄出（不更新上次寄出的版本）
       await q(`INSERT INTO email_outbox (to_email, subject, body, status, last_error, recipient_type, recipient_user_id, recipient_contact_id, recipient_name, region_id, leader_id, items)
-        VALUES ('', $1, '', 'FAILED', '收件人沒有 email', $2, $3::bigint, $4::bigint, $5, $6::bigint, $7::bigint, $8::jsonb)`,
+        VALUES ('', $1, '', 'FAILED', '${NO_EMAIL_ERROR}', $2, $3::bigint, $4::bigint, $5, $6::bigint, $7::bigint, $8::jsonb)`,
       [`Ecolab 異動通知（${dateLabel}）`, first.recipient_type, isEmployee ? first.uid : null, isEmployee ? null : first.cid, who.name, regionId, sender.leaderId, JSON.stringify(toLogItems(items))]);
       continue;
     }
@@ -312,12 +313,16 @@ export const startDailyMailJob = (intervalMs = 60 * 1000) => {
 
 // ---------- 發送紀錄（儀表板「近期通知發送紀錄」）----------
 
+// 寄送失敗的原因（給主管看的文字）：SMTP 的原始錯誤只留在資料庫的 last_error，不傳到前端
+const failReasonOf = (o) => (o.last_error === NO_EMAIL_ERROR ? NO_EMAIL_ERROR : `寄信服務發生錯誤，已嘗試 ${o.attempts} 次`);
+
 // 主任只看自己寄出的；副理、管理員看全部；沒有「通知：發送」權限的人（員工）看不到。只含最近 MAIL_LOG_DAYS 天。
+// 一封信一筆，包含寄送失敗的；還在排隊或重試中的不列。createdAt＝這批信的彙整時間（重試成功的信仍算在原本那一天）。
 export const listMailLog = async (user, rawQuery) => {
   const paging = parsePaging(rawQuery);
   if (!hasPermission(user, 'notification:send')) return toPage([], 0, paging);
   const values = [MAIL_LOG_DAYS];
-  let where = `o.status = 'SENT' AND o.sent_at >= now() - ($1 || ' days')::interval`;
+  let where = `o.status IN ('SENT', 'FAILED') AND o.created_at >= now() - ($1 || ' days')::interval`;
   if (user.role === 'LEADER') {
     const me = (await query('SELECT id FROM users WHERE employee_no = $1', [user.no ?? ''])).rows[0]?.id;
     values.push(me ?? 0);
@@ -326,17 +331,17 @@ export const listMailLog = async (user, rawQuery) => {
   const total = (await query(`SELECT count(*)::int AS c FROM email_outbox o WHERE ${where}`, values)).rows[0].c;
   values.push(paging.limit, paging.offset);
   const r = await query(`SELECT o.id::text AS id, o.recipient_type, o.recipient_user_id::text AS uid, o.recipient_contact_id::text AS cid,
-      o.recipient_name, o.subject, o.body, o.leader_id::text AS leader, o.sent_at, o.items
-    FROM email_outbox o WHERE ${where} ORDER BY o.sent_at DESC, o.id DESC LIMIT $${values.length - 1} OFFSET $${values.length}`, values);
+      o.recipient_name, o.subject, o.body, o.leader_id::text AS leader, o.sent_at, o.created_at, o.items,
+      o.status, o.attempts, o.last_error
+    FROM email_outbox o WHERE ${where} ORDER BY o.created_at DESC, o.id DESC LIMIT $${values.length - 1} OFFSET $${values.length}`, values);
   return toPage(r.rows.map((o) => {
-    const first = o.items[0] ?? {};
+    const failed = o.status === 'FAILED';
     return {
       id: o.id, type: o.recipient_type === 'CUSTOMER' ? 'CUSTOMER_NOTIFY' : 'EMPLOYEE_DISPATCH',
       recipientType: o.recipient_type, recipientId: o.uid ?? o.cid, recipientName: o.recipient_name,
-      subject: o.subject, content: o.body, status: 'NOTIFIED', sentBy: o.leader ?? undefined,
-      sentAt: o.sent_at, createdAt: o.sent_at,
-      // 前端目前用第一個任務的欄位顯示；多任務時 tasks 放全部（前端之後改成「N 項任務」）
-      payload: { kind: 'SEND_LOG', action: first.action, taskDate: first.taskDate, taskTime: first.taskTime, flexible: first.flexible, tasks: o.items },
+      subject: o.subject, content: o.body, status: failed ? 'NOT_NOTIFIED' : 'NOTIFIED', sentBy: o.leader ?? undefined,
+      sentAt: o.sent_at ?? undefined, createdAt: o.created_at,
+      payload: { kind: 'SEND_LOG', tasks: o.items, failReason: failed ? failReasonOf(o) : undefined },
     };
   }), total, paging);
 };
