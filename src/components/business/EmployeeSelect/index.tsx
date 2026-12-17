@@ -6,7 +6,7 @@
  * 轄區名稱已包含班別（北早、桃竹晚…），所以不另外提供班別篩選；選項來自資料庫的轄區範圍。
  * 點選後即加入/移除指派名單；若所選員工有休假或證照不符，將於送出時由警示引擎觸發警示。
  */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Select, Tag, Space, Tooltip } from 'antd';
 import type { SelectProps } from 'antd';
 import EmploymentTag from '@/components/business/EmploymentTag';
@@ -28,6 +28,8 @@ export interface EmployeeSelectProps {
   date?: string;
   requiredLicenses?: LicenseType[];
   disabled?: boolean;
+  /** 任務選的轄區 id：改變時，轄區篩選自動跟著切換（之後仍可自己改，不會影響任務的轄區） */
+  taskRegion?: string;
 }
 
 export interface EmployeeSelectFilters {
@@ -45,19 +47,20 @@ const EmployeeSelect: React.FC<EmployeeSelectProps> = ({
   date,
   requiredLicenses = [],
   disabled = false,
+  taskRegion,
 }) => {
   const { t } = useTranslation();
-  const [filters, setFilters] = useState<EmployeeSelectFilters>({});
+  const [filters, setFilters] = useState<EmployeeSelectFilters>({ region: taskRegion });
+
+  useEffect(() => {
+    setFilters((prev) => (prev.region === taskRegion ? prev : { ...prev, region: taskRegion }));
+  }, [taskRegion]);
 
   const { data: regionData, isLoading: regionsLoading } = useRegionAreas();
 
-  // 轄區與證照都交給後端篩選：後端一頁最多回 100 筆，只在前端篩會漏掉排在後面的人
-  const { data: employeeData, isLoading } = useEmployeeList({
-    page: 1,
-    pageSize: 500,
-    license: filters.licenseType,
-    groupId: isRealApi ? filters.region : undefined,
-  });
+  // 一次取得完整名單（API 層會自動抓完所有分頁），轄區與證照在前端篩選：
+  // 切換轄區不用等待，已選但不符合篩選的人也找得到資料可以顯示
+  const { data: employeeData, isLoading } = useEmployeeList({ page: 1, pageSize: 500 });
 
   const employees: Employee[] = useMemo(() => {
     const list = employeeData?.list ?? [];
@@ -103,6 +106,24 @@ const EmployeeSelect: React.FC<EmployeeSelectProps> = ({
 
     return result;
   }, [employees, filters]);
+
+  // 已選的人固定在最前面，換了篩選也看得到、可以取消。
+  // 順序只在切換篩選時重排：點選當下不移動位置，避免按鈕跳動而點錯人
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const [pinnedIds, setPinnedIds] = useState<string[]>(value);
+  useEffect(() => setPinnedIds(valueRef.current), [filters]);
+
+  const displayedEmployees = useMemo(() => {
+    const matched = new Set(filteredEmployees.map((emp) => emp.id));
+    const hiddenSelected = value.filter((id) => !matched.has(id));
+    const front = new Set([...pinnedIds, ...hiddenSelected]);
+    const byId = new Map((employeeData?.list ?? []).map((emp) => [emp.id, emp]));
+    return [
+      ...[...front].flatMap((id) => byId.get(id) ?? []),
+      ...filteredEmployees.filter((emp) => !front.has(emp.id)),
+    ];
+  }, [filteredEmployees, pinnedIds, value, employeeData]);
 
   // 切換員工選取狀態
   const handleToggle = (employee: Employee, checked: boolean) => {
@@ -175,10 +196,10 @@ const EmployeeSelect: React.FC<EmployeeSelectProps> = ({
         }}
       >
         {isLoading && <span>{t('common.loading')}</span>}
-        {!isLoading && filteredEmployees.length === 0 && (
+        {!isLoading && displayedEmployees.length === 0 && (
           <span style={{ color: '#8c8c8c' }}>{t('employee.noMatchingEmployees')}</span>
         )}
-        {filteredEmployees.map((employee) => {
+        {displayedEmployees.map((employee) => {
           const onLeave = isOnLeave(employee);
           const qualified = hasRequiredLicenses(employee);
           const unqualified = requiredLicenses.length > 0 && !qualified;

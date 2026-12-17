@@ -52,6 +52,8 @@ import { HOLIDAYS_2026 } from '@/constants/holidays';
 import { getRegionByAddress, REGION_NAMES_MAP } from '@/utils/regionMapping';
 import { getGroupColor } from '@/utils/groupColor';
 import EmployeeSelect from '@/components/business/EmployeeSelect';
+import TaskRegionSelect from '@/components/business/TaskRegionSelect';
+import { isRealApi } from '@/utils/dataSource';
 import TimeSelect from '@/components/business/TimeSelect';
 import RecurrenceEditor from '@/components/business/RecurrenceEditor';
 import RecurrenceModifyScopeDialog from './RecurrenceModifyScope';
@@ -305,6 +307,7 @@ const TaskForm: React.FC<TaskFormProps> = ({ mode, initialData, onSubmit, onCanc
   const watchDate = Form.useWatch('date', form);
   const watchGroupId = Form.useWatch('groupId', form);
   const watchBranchId = Form.useWatch('branchId', form);
+  const watchRegionId: string | undefined = Form.useWatch('regionId', form);
   const assigneesValue: string[] = Form.useWatch('assignees', form) ?? [];
   const contentsValue: TaskContent[] = Form.useWatch('contents', form) ?? [];
   const timeModeValue: TimeMode | undefined = Form.useWatch('timeMode', form);
@@ -454,6 +457,7 @@ const TaskForm: React.FC<TaskFormProps> = ({ mode, initialData, onSubmit, onCanc
         timeRemark: initialData.timeRemark,
         headcount: raw.headcount,
         shift: raw.shift ?? raw.shiftType,
+        regionId: raw.regionId,
         route: raw.route,
         contents: contentsList,
         otherContentNote: raw.otherContentNote,
@@ -565,7 +569,9 @@ const TaskForm: React.FC<TaskFormProps> = ({ mode, initialData, onSubmit, onCanc
       timeMode: isFlexibleTask ? 'FLEXIBLE' : 'FIXED',
       timeRemark: isFlexibleTask ? values.timeRemark : undefined,
       headcount: values.headcount ?? 1,
-      shift: values.shift || (shifts[0]?.value as string) || '早班',
+      // 真後端：選轄區，班別由後端依轄區決定；模擬資料沒有轄區，維持選班別
+      regionId: isRealApi ? values.regionId : undefined,
+      shift: isRealApi ? undefined : values.shift || (shifts[0]?.value as string) || '早班',
       route: values.route ?? '',
       contents: values.contents ?? [],
       otherContentNote: isOther ? values.otherContentNote : undefined,
@@ -916,19 +922,29 @@ const TaskForm: React.FC<TaskFormProps> = ({ mode, initialData, onSubmit, onCanc
             <Card size="small" title={t('task.scheduleAndRecurrence')} style={{ borderRadius: 8 }}>
               <Row gutter={12}>
                 <Col span={12}>
-                  <Form.Item
-                    name="shift"
-                    label={t('task.shift')}
-                    rules={[{ required: true, message: t('task.shiftRequired') }]}
-                  >
-                    <Select
-                      placeholder={t('task.shiftPlaceholder')}
-                      options={localizedShifts}
-                      showSearch
-                      optionFilterProp="label"
-                      aria-label={t('task.shift')}
-                    />
-                  </Form.Item>
+                  {isRealApi ? (
+                    <Form.Item
+                      name="regionId"
+                      label={t('task.region')}
+                      rules={[{ required: true, message: t('task.regionRequired') }]}
+                    >
+                      <TaskRegionSelect branch={selectedBranch} />
+                    </Form.Item>
+                  ) : (
+                    <Form.Item
+                      name="shift"
+                      label={t('task.shift')}
+                      rules={[{ required: true, message: t('task.shiftRequired') }]}
+                    >
+                      <Select
+                        placeholder={t('task.shiftPlaceholder')}
+                        options={localizedShifts}
+                        showSearch
+                        optionFilterProp="label"
+                        aria-label={t('task.shift')}
+                      />
+                    </Form.Item>
+                  )}
                 </Col>
                 <Col span={12}>
                   <Form.Item name="route" label={t('task.route')}>
@@ -1195,6 +1211,7 @@ const TaskForm: React.FC<TaskFormProps> = ({ mode, initialData, onSubmit, onCanc
                   onChange={(ids) => form.setFieldValue('assignees', ids)}
                   date={currentDate}
                   requiredLicenses={requiredLicenses}
+                  taskRegion={watchRegionId}
                 />
               </Form.Item>
             </Card>

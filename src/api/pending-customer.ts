@@ -26,7 +26,8 @@ export interface PendingCustomerFormData {
   startTime?: string; // 開始時間
   endTime?: string; // 結束時間
   headcount: number; // 需求人數
-  shift?: string; // 班別
+  shift?: string; // 班別（有帶轄區時由後端決定）
+  regionId?: string; // 轄區 id
   route?: string; // 路次
   contents?: string[]; // 工作內容
   otherContentNote?: string; // 其他內容說明
@@ -41,7 +42,8 @@ export interface ConvertToTaskData {
   date: string; // 任務日期
   startTime: string; // 開始時間
   endTime: string; // 結束時間
-  shift: string; // 班別
+  shift?: string; // 班別（有帶轄區時由後端決定）
+  regionId?: string; // 轄區 id
   headcount: number; // 需求人數
   route?: string; // 路次
   contents?: string[]; // 工作內容

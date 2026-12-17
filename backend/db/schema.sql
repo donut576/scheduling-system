@@ -274,7 +274,8 @@ CREATE TABLE tasks (
   is_overnight boolean NOT NULL DEFAULT false,
   time_remark text,               -- 彈性任務「說明（選填）」
   headcount int NOT NULL DEFAULT 1 CHECK (headcount > 0),
-  shift_id bigint REFERENCES shifts(id),
+  shift_id bigint REFERENCES shifts(id),    -- 有選轄區時由轄區決定
+  region_id bigint REFERENCES regions(id),  -- 任務表單選的轄區；空的話由客戶地址＋班別推算（services/taskRegion.js）
   route text,
   other_content_note text,
   remarks text,

@@ -6,6 +6,7 @@ import { TASK_TYPES, getTask } from './tasks.js';
 import { enforceAlerts, recordAlerts, submitApproval } from './alerts.js';
 import { expandRecurrence } from './recurrence.js';
 import { snapshotTask, recordTaskChange } from './taskChanges.js';
+import { selectableRegion, shiftForTask, shiftOfRegion } from './taskRegion.js';
 
 const REPORT_TYPES = ['APP', 'EDM', 'PAPER', 'PHOTO'];
 
@@ -20,6 +21,7 @@ export const BODY_SCHEMA = {
   timeRemark: { type: 'string', max: 200 },
   headcount: { type: 'int', min: 1, max: 99 },
   shift: { type: 'string', max: 20 },
+  regionId: { type: 'string', max: 18 }, // 轄區；有帶的話班別由轄區決定，忽略 shift
   route: { type: 'string', max: 50 },
   contents: { type: 'array', max: 20, of: { type: 'string', max: 30 } },
   otherContentNote: { type: 'string', max: 200 },
@@ -39,7 +41,7 @@ export const BODY_SCHEMA = {
 };
 
 // 修改時，這些欄位傳空字串或 null 代表「清空」（validate 會把空值丟掉，所以要另外記下來）
-const CLEARABLE = ['date', 'startTime', 'endTime', 'timeRemark', 'shift', 'route', 'otherContentNote',
+const CLEARABLE = ['date', 'startTime', 'endTime', 'timeRemark', 'shift', 'regionId', 'route', 'otherContentNote',
   'remarks', 'originalDate', 'makeupReason', 'reportNotes', 'overrideRemark'];
 
 export const fail = (msg) => new AppError(422, ERROR_CODES.VALIDATION_ERROR, msg);
@@ -96,6 +98,13 @@ const shiftIdByName = async (q, name) => {
   return r.rows[0].id;
 };
 
+// 使用者選的轄區：必須啟用中，而且是這家分店歸屬的大區或可互看的大區
+const requireRegion = async (q, regionId, customerId) => {
+  const region = await selectableRegion(q, parseId(regionId), customerId);
+  if (!region) throw fail('資料驗證失敗：這家分店不能選這個轄區，請重新選擇');
+  return region;
+};
+
 const contentIdsByCode = async (q, codes) => {
   const uniq = [...new Set(codes)];
   const r = await q('SELECT id, code FROM service_contents WHERE code = ANY($1::text[])', [uniq]);
@@ -143,7 +152,8 @@ export const createTaskTx = async (q, user, scope, raw) => {
 
   await requireCustomer(q, scope, branchId);
   // 同一個連線上的查詢依序執行
-  const shiftId = await shiftIdByName(q, b.shift);
+  const region = b.regionId ? await requireRegion(q, b.regionId, branchId) : null;
+  const shiftId = await shiftIdByName(q, region ? shiftForTask(region, times.startTime) : b.shift);
   const contentIds = await contentIdsByCode(q, b.contents);
   const assigneeIdList = await assigneeIds(q, b.assignees || []);
   const by = await currentUserId(q, user);
@@ -160,13 +170,13 @@ export const createTaskTx = async (q, user, scope, raw) => {
   const status = enforced.needsApproval ? 'PENDING_APPROVAL' : plannedStatus;
   const ins = await q(`INSERT INTO tasks (customer_id, task_type, status, task_date, time_mode, start_time, end_time,
       is_overnight, time_remark, headcount, shift_id, route, other_content_note, remarks, is_makeup, original_date,
-      makeup_reason, report_types, report_notes, override_remark, created_by)
+      makeup_reason, report_types, report_notes, override_remark, created_by, region_id)
     VALUES ($1::bigint, $2, $3, $4::date, $5, $6::time, $7::time, $8, $9, $10, $11::bigint, $12, $13, $14, $15,
-      $16::date, $17, $18::text[], $19, $20, $21::bigint) RETURNING id`,
+      $16::date, $17, $18::text[], $19, $20, $21::bigint, $22::bigint) RETURNING id`,
   [branchId, b.taskType, status, b.date ?? null, timeMode, times.startTime, times.endTime, times.isOvernight,
     b.timeRemark ?? null, headcount, shiftId, b.route ?? null, b.otherContentNote ?? null, b.remarks ?? null,
     b.isMakeup ?? false, b.originalDate ?? null, b.makeupReason ?? null, b.reportTypes ?? [], b.reportNotes ?? null,
-    b.overrideRemark ?? null, by]);
+    b.overrideRemark ?? null, by, region?.id ?? null]);
   const id = ins.rows[0].id;
   await replaceRelations(q, id, { contentIds, assigneeIdList, by });
   await recordAlerts(q, by, id, enforced, b.overrideRemark);
@@ -215,7 +225,7 @@ const notFound = () => new AppError(404, ERROR_CODES.TASK_NOT_FOUND, '找不到�
 // 待排任務被拖進日曆前的排班欄位（還原時用）；只含「拖曳會改到」的欄位，備註、路線等不在內
 const snapshotOf = (old) => ({
   branchId: String(old.customer_id), date: old.date || null, timeMode: old.time_mode,
-  startTime: old.start_time || null, endTime: old.end_time || null, shift: old.shift || null,
+  startTime: old.start_time || null, endTime: old.end_time || null, shift: old.shift || null, regionId: old.region_id || null,
   isMakeup: old.is_makeup, originalDate: old.original_date || null, makeupReason: old.makeup_reason || null,
   timeRemark: old.time_remark || null,
 });
@@ -223,10 +233,32 @@ const snapshotOf = (old) => ({
 // 把快照轉成「修改請求」的欄位；空值用空字串代表清空
 const restoreFields = (snap) => ({
   branchId: snap.branchId, date: snap.date ?? '', timeMode: snap.timeMode,
-  startTime: snap.startTime ?? '', endTime: snap.endTime ?? '', shift: snap.shift ?? '',
+  startTime: snap.startTime ?? '', endTime: snap.endTime ?? '', shift: snap.shift ?? '', regionId: snap.regionId ?? '',
   isMakeup: snap.isMakeup, originalDate: snap.originalDate ?? '', makeupReason: snap.makeupReason ?? '',
   timeRemark: snap.timeRemark ?? '', assignees: [],
 });
+
+// 修改後的轄區與班別。回傳 { regionId, shiftName }；shiftName 是 undefined 代表班別不變
+//   有帶 regionId：用選的轄區，班別跟著轄區
+//   沒帶（例如在班表上拖曳，只送新的時間與班別）：分店改了就重新確認原本的轄區能不能用；
+//     新班別與轄區對不上 → 清掉轄區、改回自動推算。午班轄區白天拖曳時前端會送「早班」，視為仍是午班。
+const resolveRegion = async (q, { b, cleared, old, customerId, startTime, restoring }) => {
+  const byShift = cleared.has('shift') ? null : b.shift;
+  if (cleared.has('regionId')) return { regionId: null, shiftName: byShift };
+  if (b.regionId) {
+    // 還原到待排時，當初的轄區可能已停用，這時不擋，改回自動推算
+    const region = restoring ? await selectableRegion(q, parseId(b.regionId), customerId) : await requireRegion(q, b.regionId, customerId);
+    return region ? { regionId: region.id, shiftName: shiftForTask(region, startTime) } : { regionId: null, shiftName: byShift };
+  }
+  if (!old.region_id) return { regionId: null, shiftName: byShift };
+  const changedBranch = customerId !== String(old.customer_id);
+  if (changedBranch && !(await selectableRegion(q, old.region_id, customerId))) return { regionId: null, shiftName: byShift };
+  const own = shiftOfRegion({ name: old.region_name, shift: old.region_shift });
+  if (byShift === null) return { regionId: null, shiftName: null };
+  if (!byShift || !own || own === byShift) return { regionId: old.region_id, shiftName: byShift };
+  if (own === '午班' && byShift === '早班') return { regionId: old.region_id, shiftName: own };
+  return { regionId: null, shiftName: byShift };
+};
 
 export const updateTaskTx = async (q, user, scope, id, rawInput) => {
   const taskId = parseId(id);
@@ -239,10 +271,11 @@ export const updateTaskTx = async (q, user, scope, id, rawInput) => {
   const cond = customerScopeCondition(scope, values);
   const found = await q(`SELECT t.id, t.status, t.customer_id, t.task_date::text AS date, t.time_mode,
       to_char(t.start_time, 'HH24:MI') AS start_time, to_char(t.end_time, 'HH24:MI') AS end_time,
-      t.headcount, t.shift_id, s.name AS shift, t.is_makeup, t.original_date::text AS original_date,
+      t.headcount, t.shift_id, s.name AS shift, t.region_id::text AS region_id, rg.name AS region_name, rg.shift AS region_shift, t.is_makeup, t.original_date::text AS original_date,
       t.makeup_reason, t.time_remark, t.pending_snapshot
     FROM tasks t JOIN customers c ON c.id = t.customer_id
     LEFT JOIN shifts s ON s.id = t.shift_id
+    LEFT JOIN regions rg ON rg.id = t.region_id
     WHERE t.id = $1::bigint ${cond ? `AND ${cond}` : ''} FOR UPDATE OF t`, values);
   if (found.rows.length === 0) throw notFound();
   const old = found.rows[0];
@@ -303,9 +336,8 @@ export const updateTaskTx = async (q, user, scope, id, rawInput) => {
 
   const status = enforced?.needsApproval ? 'PENDING_APPROVAL' : plannedStatus;
 
-  let shiftId = old.shift_id;
-  if (cleared.has('shift')) shiftId = null;
-  else if (b.shift) shiftId = await shiftIdByName(q, b.shift);
+  const { regionId, shiftName } = await resolveRegion(q, { b, cleared, old, customerId, startTime: times.startTime, restoring });
+  const shiftId = shiftName === undefined ? old.shift_id : await shiftIdByName(q, shiftName);
 
   await q(`UPDATE tasks SET
       customer_id = COALESCE($2::bigint, customer_id), task_type = COALESCE($3, task_type), status = $4,
@@ -321,6 +353,7 @@ export const updateTaskTx = async (q, user, scope, id, rawInput) => {
       report_types = COALESCE($25::text[], report_types),
       report_notes = CASE WHEN $26::boolean THEN NULL ELSE COALESCE($27, report_notes) END,
       override_remark = CASE WHEN $28::boolean THEN NULL ELSE COALESCE($29, override_remark) END,
+      region_id = $30::bigint,
       updated_at = now()
     WHERE id = $1::bigint`,
   [taskId, b.branchId ? parseId(b.branchId) : null, b.taskType ?? null, status,
@@ -330,7 +363,7 @@ export const updateTaskTx = async (q, user, scope, id, rawInput) => {
     cleared.has('otherContentNote'), b.otherContentNote ?? null, cleared.has('remarks'), b.remarks ?? null,
     b.isMakeup ?? null, cleared.has('originalDate'), b.originalDate ?? null,
     cleared.has('makeupReason'), b.makeupReason ?? null, b.reportTypes ?? null,
-    cleared.has('reportNotes'), b.reportNotes ?? null, cleared.has('overrideRemark'), b.overrideRemark ?? null]);
+    cleared.has('reportNotes'), b.reportNotes ?? null, cleared.has('overrideRemark'), b.overrideRemark ?? null, regionId]);
   // 快照：從待排第一次拖進日曆時保存（已有快照不覆蓋）；還原後清除
   if (restoring) {
     await q('UPDATE tasks SET pending_snapshot = NULL WHERE id = $1::bigint', [taskId]);
@@ -346,10 +379,10 @@ export const updateTaskTx = async (q, user, scope, id, rawInput) => {
   return taskId;
 };
 
-// 循環任務「此次及之後」：這一筆照一般修改；之後的每一筆只改共同欄位（時段、班別、人數、路線、內容、備註、回報），
+// 循環任務「此次及之後」：這一筆照一般修改；之後的每一筆只改共同欄位（時段、轄區、班別、人數、路線、內容、備註、回報），
 // 不動日期、指派人員、狀態；取消則是之後每一筆都取消。已取消或待核准的任務會略過。
 // 之後某一筆若因為時間或人數改變而違反警示規則，整批不會儲存（請改用「僅此次」逐筆處理）。
-const SHARED_FIELDS = ['timeMode', 'startTime', 'endTime', 'shift', 'headcount', 'route', 'contents', 'otherContentNote',
+const SHARED_FIELDS = ['timeMode', 'startTime', 'endTime', 'shift', 'regionId', 'headcount', 'route', 'contents', 'otherContentNote',
   'remarks', 'reportTypes', 'reportNotes'];
 
 const updateSeriesTx = async (q, user, scope, id, raw) => {

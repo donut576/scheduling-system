@@ -90,6 +90,8 @@ export interface PendingCustomer {
   isOvernight?: boolean;
   headcount: number;
   shift?: string;
+  regionId?: string;
+  regionName?: string;
   route?: string;
   contents?: string[];
   otherContentNote?: string;

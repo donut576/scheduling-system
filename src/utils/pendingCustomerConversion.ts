@@ -52,7 +52,7 @@ export function buildConvertedTaskData(
     date: confirmedValues.date,
     startTime: confirmedValues.startTime,
     endTime: confirmedValues.endTime,
-    shift: confirmedValues.shift,
+    shift: confirmedValues.shift ?? '早班',
     headcount: confirmedValues.headcount,
   };
 }

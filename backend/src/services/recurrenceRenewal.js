@@ -2,6 +2,7 @@ import { withTransaction, query } from '../db.js';
 import { nextDatesAfter, MAX_YEARS } from './recurrence.js';
 import { createTaskTx } from './taskWrite.js';
 import { getScope } from './scope.js';
+import { selectableRegion } from './taskRegion.js';
 
 // 「永不結束」循環任務的自動延續：每天檢查一次，把每個還在使用中的 never 系列
 // 補到「今天後 2 年」為止，排班人完全不用手動延長。
@@ -38,10 +39,13 @@ const renewOne = (seriesId) => withTransaction(async (q) => {
   const user = await seriesCreatorUser(q, row.created_by);
   if (!user) return 0; // 建立者帳號已停用／刪除，無法判斷轄區與權限，略過並等待人工處理
   const scope = await getScope(user);
+  // 當初選的轄區之後可能被停用或調整範圍：不能再選時就不帶，改由系統推算，避免整個系列補不出任務
+  const body = { ...row.template_body };
+  if (body.regionId && !(await selectableRegion(q, body.regionId, body.branchId))) delete body.regionId;
   const ids = [];
   for (const date of dates) {
     // eslint-disable-next-line no-await-in-loop
-    ids.push(await createTaskTx(q, user, scope, { ...row.template_body, date, assignees: [] }));
+    ids.push(await createTaskTx(q, user, scope, { ...body, date, assignees: [] }));
   }
   await q('UPDATE tasks SET series_id = $1::bigint WHERE id = ANY($2::bigint[])', [seriesId, ids]);
   return ids.length;

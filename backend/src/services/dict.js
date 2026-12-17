@@ -13,7 +13,7 @@ export const ROUTES = ['第一路', '第二路', '第三路', '第四路', '第�
 export const buildDict = async (query) => {
   const [contents, shifts, licenses, positions] = await Promise.all([
     query("SELECT code, name FROM service_contents ORDER BY (code = 'OTHER'), id"),
-    query('SELECT name FROM shifts ORDER BY id'),
+    query("SELECT name FROM shifts ORDER BY COALESCE(array_position(ARRAY['早班','午班','晚班'], name), 99), id"),
     query('SELECT code, license_name FROM licenses ORDER BY id'),
     query('SELECT code, name FROM positions ORDER BY id'),
   ]);

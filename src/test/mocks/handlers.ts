@@ -2424,7 +2424,7 @@ const buildNewTask = (data: TaskFormData): Task => {
     timeMode: data.timeMode,
     timeRemark: data.timeRemark,
     headcount: data.headcount,
-    shift: data.shift,
+    shift: data.shift ?? '早班',
     route: data.route,
     contents: data.contents,
     otherContentNote: data.otherContentNote,

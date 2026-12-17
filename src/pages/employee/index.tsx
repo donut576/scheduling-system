@@ -419,12 +419,13 @@ const EmployeePage: FC = () => {
     [regionData],
   );
 
-  // 群組名稱以「晚」結尾就是晚班，其餘早班（北早、北一晚、桃竹晚…）
+  // 員工班別跟著群組設定的班別；不分班的群組看名稱，以「晚」結尾是晚班，其餘早班
   const shiftOfGroup = useCallback(
-    (groupId?: string) =>
-      (regionData?.regions.find((r) => r.id === groupId)?.name ?? '').endsWith('晚')
-        ? '晚班'
-        : '早班',
+    (groupId?: string) => {
+      const region = regionData?.regions.find((r) => r.id === groupId);
+      if (region?.shift && region.shift !== '不分班') return region.shift;
+      return (region?.name ?? '').endsWith('晚') ? '晚班' : '早班';
+    },
     [regionData],
   );
   const [datePickerOpen, setDatePickerOpen] = useState(false);

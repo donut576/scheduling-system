@@ -10,12 +10,16 @@ export interface RegionGroup {
   color: string;
   /** 所屬大區 id */
   zoneId?: string;
+  /** 班別：早班／午班／晚班／不分班 */
+  shift?: string;
 }
 
 /** 大區（北區、桃竹區、中區…） */
 export interface RegionZone {
   id: string;
   name: string;
+  /** 可互看並代排班的大區 id */
+  peerZoneIds?: string[];
 }
 
 /** 行政區與它所屬的群組名稱（一個行政區可能同時屬於多個群組） */

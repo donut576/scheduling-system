@@ -33,13 +33,15 @@ const AREA_SQL = `SELECT ra.city, ra.district, r.name AS region
 // GET /regions/areas：12 個群組（含顏色）與客戶可選的縣市、行政區
 export const getRegionAreas = async (q = query) => {
   const [regions, areas, zones] = await Promise.all([
-    q('SELECT id, name, color, zone_id FROM regions WHERE is_active ORDER BY id'),
+    q('SELECT id, name, color, zone_id, shift FROM regions WHERE is_active ORDER BY id'),
     q(AREA_SQL),
-    q('SELECT id, name FROM zones WHERE is_active ORDER BY sort_order, id'),
+    q(`SELECT z.id, z.name, COALESCE((SELECT array_agg(zp.peer_zone_id ORDER BY zp.peer_zone_id) FROM zone_peers zp
+        JOIN zones pz ON pz.id = zp.peer_zone_id AND pz.is_active WHERE zp.zone_id = z.id), '{}') AS peers
+      FROM zones z WHERE z.is_active ORDER BY z.sort_order, z.id`),
   ]);
   return {
-    zones: zones.rows.map((z) => ({ id: String(z.id), name: z.name })),
-    regions: regions.rows.map((r) => ({ id: String(r.id), name: r.name, color: r.color, zoneId: String(r.zone_id) })),
+    zones: zones.rows.map((z) => ({ id: String(z.id), name: z.name, peerZoneIds: z.peers.map(String) })),
+    regions: regions.rows.map((r) => ({ id: String(r.id), name: r.name, color: r.color, zoneId: String(r.zone_id), shift: r.shift })),
     cities: buildAreaTree(areas.rows),
   };
 };
