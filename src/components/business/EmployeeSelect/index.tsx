@@ -38,6 +38,15 @@ export interface EmployeeSelectFilters {
   licenseType?: LicenseType;
 }
 
+const isQualified = (employee: Employee, required: LicenseType[]) =>
+  required.every((lic) => employee.licenses.includes(lic));
+
+/** 符合客戶要求證照的排前面，同一類維持原本的順序；客戶沒有要求證照時不變 */
+const qualifiedFirst = (list: Employee[], required: LicenseType[]): Employee[] => [
+  ...list.filter((emp) => isQualified(emp, required)),
+  ...list.filter((emp) => !isQualified(emp, required)),
+];
+
 /**
  * 員工選擇器 - 按鈕式指派，支援「轄區」與「證照」篩選
  */
@@ -79,8 +88,7 @@ const EmployeeSelect: React.FC<EmployeeSelectProps> = ({
 
   // 判斷該員工是否持有客戶要求之證照
   const hasRequiredLicenses = (employee: Employee): boolean => {
-    if (requiredLicenses.length === 0) return false;
-    return requiredLicenses.every((lic) => employee.licenses.includes(lic));
+    return requiredLicenses.length > 0 && isQualified(employee, requiredLicenses);
   };
 
   // 轄區選項：真後端讀資料庫；模擬資料的員工沒有轄區 id，維持舊的四個地區
@@ -121,9 +129,12 @@ const EmployeeSelect: React.FC<EmployeeSelectProps> = ({
     const byId = new Map((employeeData?.list ?? []).map((emp) => [emp.id, emp]));
     return [
       ...[...front].flatMap((id) => byId.get(id) ?? []),
-      ...filteredEmployees.filter((emp) => !front.has(emp.id)),
+      ...qualifiedFirst(
+        filteredEmployees.filter((emp) => !front.has(emp.id)),
+        requiredLicenses,
+      ),
     ];
-  }, [filteredEmployees, pinnedIds, value, employeeData]);
+  }, [filteredEmployees, pinnedIds, value, employeeData, requiredLicenses]);
 
   // 切換員工選取狀態
   const handleToggle = (employee: Employee, checked: boolean) => {

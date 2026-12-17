@@ -146,6 +146,25 @@ describe('EmployeeSelect', () => {
     expect(onChange).toHaveBeenCalledWith(['emp-1']);
   });
 
+  it('符合客戶要求證照的排前面，同類維持原順序；已選的人仍在最前面；沒有要求時不變', () => {
+    const ids = () =>
+      screen.getAllByTestId(/^employee-tag-/).map((el) => el.dataset.testid!.slice(-5));
+    const first = renderWithProvider(
+      <EmployeeSelect value={[]} onChange={onChange} requiredLicenses={['SAFETY_6HR']} />,
+    );
+    expect(ids()).toEqual(['emp-2', 'emp-1', 'emp-3']);
+    first.unmount();
+
+    const second = renderWithProvider(
+      <EmployeeSelect value={['emp-3']} onChange={onChange} requiredLicenses={['SAFETY_6HR']} />,
+    );
+    expect(ids()).toEqual(['emp-3', 'emp-2', 'emp-1']);
+    second.unmount();
+
+    renderWithProvider(<EmployeeSelect value={[]} onChange={onChange} />);
+    expect(ids()).toEqual(['emp-1', 'emp-2', 'emp-3']);
+  });
+
   it('模擬資料模式：依舊的地區名稱篩選', async () => {
     const user = userEvent.setup();
     renderWithProvider(<EmployeeSelect value={[]} onChange={onChange} />);
