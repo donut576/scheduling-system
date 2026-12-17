@@ -50,7 +50,7 @@ const recipientsOf = (s) => {
 const regionOfTask = async (q, customerId, state) => {
   const cand = await q(`SELECT DISTINCT r.id::text AS id, r.name, r.shift FROM customers c
     JOIN region_areas ra ON ra.city = c.city AND (ra.district IS NULL OR ra.district = c.district)
-    JOIN regions r ON r.id = ra.region_id AND r.leader_id IS NOT NULL
+    JOIN regions r ON r.id = ra.region_id AND r.is_active
     WHERE c.id = $1::bigint`, [customerId]);
   const ids = state.assignees.map((a) => a.employeeId);
   const own = ids.length

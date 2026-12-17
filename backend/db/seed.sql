@@ -52,6 +52,55 @@ INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM rol
 INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.code='OTHER_STAFF' AND p.code IN ('task:view','schedule:view','customer:view','employee:view','notification:view','approval:view','pending_customer:view');
 INSERT INTO system_settings (key, value, description) VALUES ('notify_default_time','17:00','預設每日通知發送時間（主任沒有自己的設定時使用）');
 
+-- 通知範本預設內容（與 migrate-notification-templates.sql 相同，改文字時兩邊一起改）
+INSERT INTO notification_templates
+  (name, type, subject, content, variables, header, created_block, updated_block, canceled_block, item_block, footer)
+SELECT
+  '客戶服務異動通知', 'CUSTOMER_NOTIFY',
+  'Ecolab 服務異動通知（{{日期}}）',
+  '', ARRAY['日期','客戶名稱','服務時間','服務地址','原時間','新時間'],
+  '{{客戶名稱}} 您好，以下是 {{日期}} 的服務異動：',
+  '新增：{{服務時間}}　{{服務地址}}',
+  '修改：{{服務地址}}　{{原時間}} → {{新時間}}',
+  '取消：{{服務時間}}　{{服務地址}}',
+  '',
+  '若有任何時間調整需求，請隨時與我們聯絡。'
+WHERE NOT EXISTS (
+  SELECT 1 FROM notification_templates WHERE type = 'CUSTOMER_NOTIFY'
+);
+
+INSERT INTO notification_templates
+  (name, type, subject, content, variables, header, created_block, updated_block, canceled_block, item_block, footer)
+SELECT
+  '員工排班異動通知', 'EMPLOYEE_DISPATCH',
+  'Ecolab 您的排班異動（{{日期}}）',
+  '', ARRAY['日期','員工姓名','客戶名稱','服務時間','服務地址','原時間','新時間'],
+  '{{員工姓名}} 您好，以下是 {{日期}} 的排班異動：',
+  '新增：{{客戶名稱}}　{{服務時間}}　{{服務地址}}',
+  '修改：{{客戶名稱}}　{{原時間}} → {{新時間}}',
+  '取消：{{客戶名稱}}　{{服務時間}}',
+  '',
+  '請準時前往處理並於完成後更新狀態。'
+WHERE NOT EXISTS (
+  SELECT 1 FROM notification_templates WHERE type = 'EMPLOYEE_DISPATCH'
+);
+
+INSERT INTO notification_templates
+  (name, type, subject, content, variables, header, created_block, updated_block, canceled_block, item_block, footer)
+SELECT
+  '證照到期提醒', 'LICENSE_EXPIRY',
+  'Ecolab 證照到期提醒（{{日期}}）',
+  '', ARRAY['日期','主任姓名','員工姓名','證照名稱','到期日','剩餘天數'],
+  '{{主任姓名}} 您好，您轄區有下列員工的證照即將到期：',
+  '',
+  '',
+  '',
+  '{{員工姓名}}　{{證照名稱}}　到期日 {{到期日}}（剩 {{剩餘天數}} 天）',
+  '請提醒員工儘早辦理續證。'
+WHERE NOT EXISTS (
+  SELECT 1 FROM notification_templates WHERE type = 'LICENSE_EXPIRY'
+);
+
 -- 群組（轄區）與行政區對照：PE 提供的新規則（2026-11）。中區、嘉義、南區各分早、晚班，行政區範圍相同，只有人員與主任不同。沒有列到的縣市、行政區，系統視為不存在。
 -- 林口區依指示只放桃區（桃一早、桃竹晚）。「東區」暫定為新竹市東區，待 PE 確認。
 CREATE TEMP TABLE _cd (city text NOT NULL, district text NOT NULL) ON COMMIT DROP;

@@ -27,7 +27,7 @@ CREATE TABLE regions (            -- 群組（舊稱轄區）：北早、北中�
   shift text NOT NULL DEFAULT '不分班' CONSTRAINT chk_regions_shift CHECK (shift IN ('早班','午班','晚班','不分班')),
   is_active boolean NOT NULL DEFAULT true,   -- 前端「刪除群組」＝停用，資料保留（歷史任務、員工所屬仍看得到名稱）
   updated_at timestamptz NOT NULL DEFAULT now(),  -- 樂觀鎖：兩位管理員同時編輯時，後存的會被擋下
-  leader_id bigint,               -- 已停用：舊版的單一負責主任，改用 region_leaders（多位主任）；稍後補 FK
+  leader_id bigint,               -- 已停用，程式不再讀寫：舊版的單一負責主任，改用 region_leaders（多位主任）；稍後補 FK
   CONSTRAINT uq_regions_id_zone UNIQUE (id, zone_id)   -- 給 region_areas 的複合外鍵參照
 );
 CREATE UNIQUE INDEX uq_regions_name_active ON regions(name) WHERE is_active;
@@ -367,10 +367,12 @@ CREATE TABLE approval_steps (
 CREATE TABLE notification_templates (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   name text NOT NULL,
-  type text NOT NULL CHECK (type IN ('SCHEDULE_REMINDER','CUSTOMER_NOTIFY','EMPLOYEE_DISPATCH','CHANGE_APPROVAL','APPROVAL_RESULT','CHANGE_DIGEST')),
+  type text NOT NULL CHECK (type IN ('SCHEDULE_REMINDER','CUSTOMER_NOTIFY','EMPLOYEE_DISPATCH','CHANGE_APPROVAL','APPROVAL_RESULT','CHANGE_DIGEST','LICENSE_EXPIRY')),
   subject text NOT NULL,
   content text NOT NULL,
-  variables text[]
+  variables text[],
+  -- 每日合併信的分段內容（通知管理頁可編輯）：開頭、新增／修改／取消各一段、證照到期每人一行、結尾
+  header text, created_block text, updated_block text, canceled_block text, item_block text, footer text
 );
 CREATE TABLE notifications (      -- 「通知」：系統要告知誰什麼事（站內訊息／通知紀錄）
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

@@ -130,12 +130,15 @@ export const toLogItems = (items) => sortItems(items).map((i) => ({
 const taipeiNow = async (q) => (await q(`SELECT to_char(now() AT TIME ZONE 'Asia/Taipei', 'YYYY-MM-DD') AS today,
   to_char(now() AT TIME ZONE 'Asia/Taipei', 'HH24:MI') AS hm`)).rows[0];
 
-// 這個群組的發送設定：主任自己的時間與開關，沒有就用系統預設
+// 這個群組的發送設定：主任（region_leaders）自己的時間與開關，沒有就用系統預設。
+// 有多位主任時只取一位：有自己設定過的優先，再取編號最小的。沒有主任的群組用系統預設時間寄出
 const scheduleOf = async (q, regionId) => {
   const def = (await q(`SELECT value FROM system_settings WHERE key = 'notify_default_time'`)).rows[0]?.value ?? DEFAULT_SEND_TIME;
   if (!regionId) return { leaderId: null, sendTime: def, enabled: true };
-  const r = (await q(`SELECT rg.leader_id::text AS leader, to_char(ns.send_time, 'HH24:MI') AS send_time, ns.is_enabled
-    FROM regions rg LEFT JOIN notification_schedules ns ON ns.user_id = rg.leader_id WHERE rg.id = $1::bigint`, [regionId])).rows[0];
+  const r = (await q(`SELECT rl.user_id::text AS leader, to_char(ns.send_time, 'HH24:MI') AS send_time, ns.is_enabled
+    FROM region_leaders rl JOIN users u ON u.id = rl.user_id AND u.is_active
+    LEFT JOIN notification_schedules ns ON ns.user_id = rl.user_id
+    WHERE rl.region_id = $1::bigint ORDER BY (ns.user_id IS NULL), rl.user_id LIMIT 1`, [regionId])).rows[0];
   return { leaderId: r?.leader ?? null, sendTime: r?.send_time ?? def, enabled: r?.is_enabled ?? true };
 };
 
@@ -316,7 +319,7 @@ export const startDailyMailJob = (intervalMs = 60 * 1000) => {
 // 寄送失敗的原因（給主管看的文字）：SMTP 的原始錯誤只留在資料庫的 last_error，不傳到前端
 const failReasonOf = (o) => (o.last_error === NO_EMAIL_ERROR ? NO_EMAIL_ERROR : `寄信服務發生錯誤，已嘗試 ${o.attempts} 次`);
 
-// 主任只看自己寄出的；副理、管理員看全部；沒有「通知：發送」權限的人（員工）看不到。只含最近 MAIL_LOG_DAYS 天。
+// 主任看自己負責的群組（同群組的主任看到的一樣）與自己寄出的；副理、管理員看全部；沒有「通知：發送」權限的人（員工）看不到。只含最近 MAIL_LOG_DAYS 天。
 // 一封信一筆，包含寄送失敗的；還在排隊或重試中的不列。createdAt＝這批信的彙整時間（重試成功的信仍算在原本那一天）。
 export const listMailLog = async (user, rawQuery) => {
   const paging = parsePaging(rawQuery);
@@ -326,7 +329,8 @@ export const listMailLog = async (user, rawQuery) => {
   if (user.role === 'LEADER') {
     const me = (await query('SELECT id FROM users WHERE employee_no = $1', [user.no ?? ''])).rows[0]?.id;
     values.push(me ?? 0);
-    where += ` AND o.leader_id = $${values.length}::bigint`;
+    where += ` AND (o.leader_id = $${values.length}::bigint
+      OR o.region_id IN (SELECT region_id FROM region_leaders WHERE user_id = $${values.length}::bigint))`;
   }
   const total = (await query(`SELECT count(*)::int AS c FROM email_outbox o WHERE ${where}`, values)).rows[0].c;
   values.push(paging.limit, paging.offset);
