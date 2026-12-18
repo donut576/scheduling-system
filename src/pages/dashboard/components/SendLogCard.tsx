@@ -1,6 +1,7 @@
 /**
  * 「近期通知發送紀錄」卡片（主任／副理／管理員）：只追蹤信件，一封信一列。
- * 依「寄出日」分組（最新一天展開，其餘收合）；點一列直接展開信裡的每個任務。
+ * 依「寄出日」分組（最新一天展開，其餘收合）；點一列直接展開信裡的每個任務，
+ * 任務排在收件人圖示下方的豎線右側（像目錄樹），不另外放展開箭頭。
  * 列內：收件人類別圖示 + 收件人 + 各異動類型的任務數（圖示＋數字）；右上是任務總數；寄送失敗用紅字寫原因。
  * 當天的信都在同一時間寄出時，時間放在日期標題列；有不同時間（例如副理、管理員看到多位主任的信）則放在展開的明細。
  * 站內通知、證照到期通知不算「發送紀錄」，這裡不顯示。主任看自己負責群組的信；副理／管理員看全部。
@@ -8,12 +9,9 @@
 import React, { useMemo, useState } from 'react';
 import { Card, Empty, Space } from 'antd';
 import {
-  DownOutlined,
   ExclamationCircleOutlined,
-  RightOutlined,
   SendOutlined,
   ShopOutlined,
-  UpOutlined,
   UserOutlined,
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
@@ -136,14 +134,12 @@ const SendLogRow: React.FC<{
             </span>
           )}
         </span>
-        <span className="dash-mail-count">
-          {tasks.length} 項任務 {open ? <UpOutlined /> : <DownOutlined />}
-        </span>
+        <span className="dash-mail-count">{tasks.length} 項任務</span>
       </button>
       {open && (
         <div className="dash-mail-detail" data-testid="send-log-detail">
           {showTime && !failReason && (
-            <div className="dash-mail-time">
+            <div>
               <TimeText>{sentHm(n.sentAt ?? n.createdAt)} 寄出</TimeText>
             </div>
           )}
@@ -273,7 +269,6 @@ const SendLogCard: React.FC = () => {
                     aria-expanded={open}
                     onClick={() => setToggled((t) => ({ ...t, [g.day]: !open }))}
                   >
-                    {open ? <DownOutlined /> : <RightOutlined />}
                     {dayLabel(g.day)}
                     {g.time && <span className="dash-group-sub">{g.time} 寄出</span>}
                     <span className="dash-group-count">共 {g.list.length} 封</span>
