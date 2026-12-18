@@ -25,9 +25,11 @@
 .dash-chip:active {
   background: rgba(0, 0, 0, 0.1);
 }
-.dash-chip[aria-pressed='true'] {
-  background: #fff;
-  color: #262626;
+/* 選中的分頁：系統主色（src/styles/tokens.ts 的 primary）＋白字 */
+.dash-chip[aria-pressed='true'],
+.dash-chip[aria-pressed='true']:hover {
+  background: #005eb8;
+  color: #fff;
 }
 .dash-row {
   cursor: pointer;
@@ -107,6 +109,9 @@
   flex: 1;
   height: 1px;
   background: #f0f0f0;
+}
+.dash-date-meta {
+  color: #bfbfbf;
 }
 .dash-today-tag {
   padding: 0 6px;
@@ -344,7 +349,7 @@
 }
 /* 展開的日期底色深一點，收合的維持淺灰 */
 .dash-group:hover {
-  background: #f5f5f5;
+  background: #ebebeb;
 }
 .dash-group[aria-expanded='true'] {
   background: #f0f0f0;
@@ -397,6 +402,12 @@
 }
 
 /* 通知卡片頂部摘要列 */
+/* 發送紀錄的今日摘要：放在分頁上方，只是一行說明，不加底色 */
+.dash-mail-summary {
+  margin: -4px 0 10px 2px;
+  font-size: 12px;
+  color: #8c8c8c;
+}
 .dash-summary {
   padding: 8px 12px;
   font-size: 12px;
@@ -433,7 +444,7 @@
 }
 .dash-mail-count {
   flex: none;
-  align-self: flex-start;
+  align-self: center;
   font-size: 12px;
   line-height: 22px;
   color: #595959;
@@ -497,4 +508,19 @@
   .dash-mail-detail {
     padding-left: 14px;
   }
+}
+
+/* 可展開的提示：接在「N 項任務」「共 N 封」後面的淡灰小箭頭，展開時轉向下 */
+.dash-chevron {
+  margin-left: 4px;
+  font-size: 10px;
+  color: #8c8c8c;
+  transition: transform 0.15s ease;
+}
+[aria-expanded='true'] .dash-chevron {
+  transform: rotate(90deg);
+}
+.dash-mail-head:hover .dash-chevron,
+.dash-group:hover .dash-chevron {
+  color: #262626;
 }

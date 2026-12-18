@@ -271,7 +271,7 @@ describe('SendLogCard 一封信一列', () => {
     expect(screen.getAllByTestId('send-log-row')).toHaveLength(2);
     const row = rowOf('星耀科技 - 內湖');
     expect(within(row).getByText('客戶')).toBeInTheDocument();
-    expect(within(row).getByText(/3 項任務/)).toBeInTheDocument();
+    expect(within(row).getByLabelText('3 項任務')).toBeInTheDocument(); // 不顯示文字，只給讀屏
     expect(within(row).getByLabelText('新增 2')).toBeInTheDocument();
     expect(within(row).getByLabelText('修改 1')).toBeInTheDocument();
     expect(within(row).queryByLabelText(/取消/)).not.toBeInTheDocument();
@@ -299,11 +299,11 @@ describe('SendLogCard 一封信一列', () => {
     render(<SendLogCard />);
     const [latest, older] = screen.getAllByTestId('send-log-group');
     expect(within(latest!).queryByText(/寄出/)).not.toBeInTheDocument();
-    expect(within(older!).getByText('17:00 寄出')).toBeInTheDocument();
-    expect(within(older!).queryByTestId('send-log-row')).not.toBeInTheDocument(); // 較早的日期預設收合
+    expect(within(older!).getByText(/17:00 寄出/)).toBeInTheDocument();
+    expect(within(older!).getAllByTestId('send-log-row')).toHaveLength(1); // 日期只是分隔，不收合
 
     await userEvent.click(screen.getByRole('button', { name: '員工' }));
-    expect(screen.getAllByTestId('send-log-row')).toHaveLength(1);
+    expect(screen.getAllByTestId('send-log-row')).toHaveLength(2); // 乙、丙
     await userEvent.click(within(rowOf('乙')).getByRole('button'));
     expect(within(rowOf('乙')).getByText('18:30 寄出')).toBeInTheDocument();
   });

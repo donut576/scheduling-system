@@ -1,8 +1,8 @@
 /**
  * 「近期通知發送紀錄」卡片（主任／副理／管理員）：只追蹤信件，一封信一列。
- * 依「寄出日」分組（最新一天展開，其餘收合）；點一列直接展開信裡的每個任務，
- * 任務排在收件人圖示下方的豎線右側（像目錄樹），不另外放展開箭頭。
- * 列內：收件人類別圖示 + 收件人 + 各異動類型的任務數（圖示＋數字）；右上是任務總數；寄送失敗用紅字寫原因。
+ * 依「寄出日」分組，日期用分隔線隔開（與個人任務相同，不收合）；點一列直接展開信裡的每個任務，
+ * 任務排在收件人圖示下方的豎線右側（像目錄樹），右側數字後面有淡灰的小箭頭（展開時轉向下），提示可以點開。
+ * 列內：收件人類別圖示 + 收件人 + 各異動類型的任務數（圖示＋數字）；右側是展開箭頭（任務數看異動標籤）；寄送失敗用紅字寫原因。
  * 當天的信都在同一時間寄出時，時間放在日期標題列；有不同時間（例如副理、管理員看到多位主任的信）則放在展開的明細。
  * 站內通知、證照到期通知不算「發送紀錄」，這裡不顯示。主任看自己負責群組的信；副理／管理員看全部。
  */
@@ -13,6 +13,7 @@ import {
   SendOutlined,
   ShopOutlined,
   UserOutlined,
+  RightOutlined,
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useNotificationList } from '@/queries/useNotificationQueries';
@@ -134,7 +135,9 @@ const SendLogRow: React.FC<{
             </span>
           )}
         </span>
-        <span className="dash-mail-count">{tasks.length} 項任務</span>
+        <span className="dash-mail-count" aria-label={`${tasks.length} 項任務`}>
+          <RightOutlined className="dash-chevron" aria-hidden />
+        </span>
       </button>
       {open && (
         <div className="dash-mail-detail" data-testid="send-log-detail">
@@ -183,8 +186,6 @@ const SendLogCard: React.FC = () => {
   const navigate = useNavigate();
   const { data } = useNotificationList({ page: 1, pageSize: 100 });
   const [filter, setFilter] = useState<Filter>('ALL');
-  // 手動展開／收合；沒操作過的日期：最新一天展開、其餘收合
-  const [toggled, setToggled] = useState<Record<string, boolean>>({});
 
   const items = useMemo(
     () => filterSendLog((data?.list ?? []) as DashboardNotification[], user),
@@ -237,6 +238,14 @@ const SendLogCard: React.FC = () => {
         <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="沒有發送紀錄" />
       ) : (
         <>
+          <div className="dash-mail-summary" data-testid="send-log-summary">
+            {todayItems.length > 0
+              ? `今天已寄 ${todaySent.length} 封 · 客戶 ${todayCustomer} · 員工 ${todaySent.length - todayCustomer}`
+              : '今天尚未寄出'}
+            {todayFailed > 0 && (
+              <span className="dash-mail-fail-text"> · 失敗 {todayFailed} 封</span>
+            )}
+          </div>
           <div className="dash-chip-track">
             {FILTERS.map((f) => (
               <button
@@ -250,34 +259,23 @@ const SendLogCard: React.FC = () => {
               </button>
             ))}
           </div>
-          <div className="dash-summary" style={{ marginBottom: 10 }} data-testid="send-log-summary">
-            {todayItems.length > 0
-              ? `今天已寄 ${todaySent.length} 封 · 客戶 ${todayCustomer} · 員工 ${todaySent.length - todayCustomer}`
-              : '今天尚未寄出'}
-            {todayFailed > 0 && (
-              <span className="dash-mail-fail-text"> · 失敗 {todayFailed} 封</span>
-            )}
-          </div>
           <div className="dash-scroll" data-testid="send-log-list">
-            {groups.map((g, i) => {
-              const open = toggled[g.day] ?? i === 0;
-              return (
-                <div key={g.day} data-testid="send-log-group">
-                  <button
-                    type="button"
-                    className="dash-group"
-                    aria-expanded={open}
-                    onClick={() => setToggled((t) => ({ ...t, [g.day]: !open }))}
-                  >
-                    {dayLabel(g.day)}
-                    {g.time && <span className="dash-group-sub">{g.time} 寄出</span>}
-                    <span className="dash-group-count">共 {g.list.length} 封</span>
-                  </button>
-                  {open &&
-                    g.list.map((n) => <SendLogRow key={n.id} n={n} showTime={g.mixedTime} />)}
+            {groups.map((g) => (
+              <div key={g.day} data-testid="send-log-group">
+                {/* 與「個人任務」同樣的日期分隔：日期＋細線，不收合 */}
+                <div className="dash-date">
+                  {dayLabel(g.day)}
+                  {g.day === todayStr && <span className="dash-today-tag">今天</span>}
+                  <span className="dash-date-meta">
+                    {g.time ? `${g.time} 寄出 · ` : ''}
+                    {g.list.length} 封
+                  </span>
                 </div>
-              );
-            })}
+                {g.list.map((n) => (
+                  <SendLogRow key={n.id} n={n} showTime={g.mixedTime} />
+                ))}
+              </div>
+            ))}
           </div>
         </>
       )}
