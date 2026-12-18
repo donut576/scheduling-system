@@ -12,6 +12,7 @@ export interface NotificationListParams {
   status?: string; // 依通知狀態篩選
   recipientId?: string; // 只取寄給指定收件人（員工 id）的通知
   channel?: 'IN_APP'; // IN_APP：只取站內通知（鈴鐺、任務異動用）
+  hidePastTasks?: boolean; // true：任務異動只取今天（含）以後的任務
 }
 
 // 發送通知時使用的資料結構
