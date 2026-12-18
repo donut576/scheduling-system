@@ -1,3 +1,4 @@
+import { pickRegion } from './taskRegion.js';
 import { query } from '../db.js';
 import { upsertTaskNotification } from './inAppNotifications.js';
 
@@ -23,7 +24,7 @@ export const snapshotTask = async (q, taskId) => {
   const r = await q(`SELECT t.id::text AS id, t.status, t.task_type AS "taskType", t.customer_id::text AS "branchId",
       t.task_date::text AS date, t.time_mode AS "timeMode",
       to_char(t.start_time, 'HH24:MI') AS "startTime", to_char(t.end_time, 'HH24:MI') AS "endTime",
-      t.time_remark AS "timeRemark", t.remarks, sh.name AS shift, c.address, c.name AS "branchName", g.name AS "groupName",
+      t.time_remark AS "timeRemark", t.remarks, sh.name AS shift, t.region_id::text AS "regionId", c.address, c.name AS "branchName", g.name AS "groupName",
       COALESCE((SELECT array_agg(sc.code ORDER BY sc.code) FROM task_contents tc JOIN service_contents sc ON sc.id = tc.content_id
         WHERE tc.task_id = t.id), '{}') AS contents,
       COALESCE((SELECT json_agg(json_build_object('employeeId', u.id::text, 'employeeName', u.name) ORDER BY u.id)
@@ -45,25 +46,11 @@ const recipientsOf = (s) => {
   return m;
 };
 
-// 任務屬於哪個群組（寄信用哪位主任的發送時間、日曆與儀表板的任務顏色都用這個）：
-// 由「客戶分店地址（縣市＋行政區）」找出涵蓋的群組，再挑出一個。
-// 同一個行政區可能同時屬於早班群組與晚班群組（例：士林同時是北早、北一晚），所以挑選順序是：
-//   1. 群組名稱結尾與「任務班別」相符（早班 → 「…早」、晚班 → 「…晚」）——任務本身的班別優先，
-//      所以早班同仁去支援晚班任務，任務仍屬於晚班群組
-//   2. 同班別還有多個群組時（例：北一晚、北二晚），有施作同仁所屬的群組優先
-//   3. id 最小的
-// 早班、晚班因此落在不同群組（不同 region_id），寄信時不會合併成同一封。
-export const pickRegion = (candidates, { assigneeRegionIds = [], shift = null } = {}) => {
-  if (candidates.length === 0) return null;
-  const suffix = shift === '早班' ? '早' : shift === '晚班' ? '晚' : null;
-  const score = (c) => (suffix && c.name.endsWith(suffix) ? 0 : 2) + (assigneeRegionIds.includes(c.id) ? 0 : 1);
-  return [...candidates].sort((a, b) => score(a) - score(b) || Number(a.id) - Number(b.id))[0].id;
-};
-
+// 任務沒有選轄區時，由客戶地址推算屬於哪個群組（寄信用哪位主任的發送時間）；挑選規則見 taskRegion.js
 const regionOfTask = async (q, customerId, state) => {
-  const cand = await q(`SELECT DISTINCT r.id::text AS id, r.name FROM customers c
+  const cand = await q(`SELECT DISTINCT r.id::text AS id, r.name, r.shift FROM customers c
     JOIN region_areas ra ON ra.city = c.city AND (ra.district IS NULL OR ra.district = c.district)
-    JOIN regions r ON r.id = ra.region_id AND r.leader_id IS NOT NULL
+    JOIN regions r ON r.id = ra.region_id AND r.is_active
     WHERE c.id = $1::bigint`, [customerId]);
   const ids = state.assignees.map((a) => a.employeeId);
   const own = ids.length
@@ -101,10 +88,22 @@ export const diffTaskChanges = (before, after) => {
 export const recordTaskChange = async (q, taskId, before) => {
   const after = await snapshotTask(q, taskId);
   if (!after) return [];
+  // 表單選了轄區就用選的；改選時，這個任務還沒寄出的異動一起搬過去，仍在同一批才能互相抵銷
+  if (after.regionId) {
+    await q(`UPDATE notification_changes SET region_id = $2::bigint
+      WHERE task_id = $1::bigint AND status = 'PENDING' AND region_id IS DISTINCT FROM $2::bigint`, [taskId, after.regionId]);
+  }
   const events = diffTaskChanges(before, after);
   if (events.length === 0) return [];
   // 取消時施作同仁仍在任務上，所以用改完的狀態即可；員工被換掉時，新舊同仁都納入判斷
-  const regionId = await regionOfTask(q, after.branchId, { ...after, assignees: [...after.assignees, ...(before?.assignees ?? [])] });
+  // 同一個任務的新增／修改／取消要固定分到同一個轄區，合併寄信才能互相抵銷（例如同一天先新增又取消）。
+  // 如果客戶行政區歸屬或施作同仁的群組在任務存續期間被改動，現場重算會跟之前的異動算出不同轄區，
+  // 導致新增、取消被拆到不同批次分開處理、各自寄出，變成「取消了還是收到信」。
+  const prevRegion = await q('SELECT region_id FROM notification_changes WHERE task_id = $1::bigint ORDER BY id DESC LIMIT 1', [taskId]);
+  const derived = async () => (prevRegion.rows.length > 0
+    ? prevRegion.rows[0].region_id
+    : regionOfTask(q, after.branchId, { ...after, assignees: [...after.assignees, ...(before?.assignees ?? [])] }));
+  const regionId = after.regionId ?? await derived();
   const changeDate = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Taipei' });
   for (const e of events) {
     // eslint-disable-next-line no-await-in-loop

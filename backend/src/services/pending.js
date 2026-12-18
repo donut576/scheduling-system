@@ -27,6 +27,8 @@ export const mapTaskToPending = (t) => ({
   isOvernight: t.isOvernight,
   headcount: t.headcount,
   shift: t.shift,
+  regionId: t.regionId,
+  regionName: t.regionName,
   route: t.route,
   contents: t.contents,
   otherContentNote: t.otherContentNote,

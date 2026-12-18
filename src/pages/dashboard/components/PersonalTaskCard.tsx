@@ -69,7 +69,7 @@ const TaskRow: React.FC<{ task: PersonalTask; selfId?: string; onClick: () => vo
   const accent = taskColor(task, '#d9d9d9');
   return (
     <div
-      className="dash-item"
+      className="dash-item dash-item--task"
       role="button"
       tabIndex={0}
       data-testid="task-row"
@@ -78,8 +78,8 @@ const TaskRow: React.FC<{ task: PersonalTask; selfId?: string; onClick: () => vo
     >
       <TimeBlock time={task.time} flexible={task.flexible} color={accent} />
       <div style={{ flex: 1, minWidth: 0 }}>
-        <div className="dash-d1">
-          <span>
+        <div className="dash-d1 dash-d1--task">
+          <span className="dash-d1-name">
             {task.groupName} · {task.branchName}
           </span>
           {task.contents.map((c) => (
@@ -292,7 +292,7 @@ const PersonalTaskCard: React.FC<Props> = ({ variant }) => {
     >
       {variant === 'personal' && (
         <>
-          <div style={{ display: 'flex', gap: 6, marginBottom: 10 }}>
+          <div className="dash-chip-track">
             {RANGE_OPTIONS.map((o) => (
               <button
                 key={o.value}
@@ -308,11 +308,19 @@ const PersonalTaskCard: React.FC<Props> = ({ variant }) => {
               </button>
             ))}
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 8 }}>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: '1fr auto 1fr',
+              alignItems: 'center',
+              marginBottom: 8,
+            }}
+          >
             <button
               type="button"
               className="dash-nav-btn"
               aria-label="上一段"
+              style={{ justifySelf: 'start' }}
               onClick={() => setOffset((v) => v - 1)}
             >
               <LeftOutlined />
@@ -320,17 +328,16 @@ const PersonalTaskCard: React.FC<Props> = ({ variant }) => {
             <Text strong data-testid="range-label">
               {info.label}
             </Text>
-            <button
-              type="button"
-              className="dash-nav-btn"
-              aria-label="下一段"
-              onClick={() => setOffset((v) => v + 1)}
-            >
-              <RightOutlined />
-            </button>
-            <Text type="secondary" style={{ marginLeft: 'auto', fontSize: 12 }}>
-              共 {tasks.length} 筆
-            </Text>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, justifySelf: 'end' }}>
+              <button
+                type="button"
+                className="dash-nav-btn"
+                aria-label="下一段"
+                onClick={() => setOffset((v) => v + 1)}
+              >
+                <RightOutlined />
+              </button>
+            </div>
           </div>
         </>
       )}

@@ -30,10 +30,10 @@ const call = (base, method, path, token, body) => fetch(`${base}${path}`, {
   body: body ? JSON.stringify(body) : undefined,
 });
 const cleanRows = (sql) => pool.query(sql).then((r) => r.rows[0]?.id);
-// 要求施藥證照的客戶，以及沒有施藥證照的員工
-const strictBranch = () => cleanRows("SELECT id FROM customers WHERE is_active AND license_restriction = 'PEST_CONTROL' ORDER BY id LIMIT 1");
+// 要求一般安全衛生6小時證照的客戶，以及沒有一般安全衛生6小時證照的員工
+const strictBranch = () => cleanRows("SELECT id FROM customers WHERE is_active AND 'SAFETY_6HR' = ANY(license_restrictions) ORDER BY id LIMIT 1");
 const unlicensedEmployee = () => cleanRows(`SELECT u.id FROM users u WHERE u.is_active AND u.employee_no LIKE 'E%'
-  AND NOT EXISTS (SELECT 1 FROM user_licenses ul JOIN licenses l ON l.id = ul.license_id WHERE ul.user_id = u.id AND l.code = 'PEST_CONTROL')
+  AND NOT EXISTS (SELECT 1 FROM user_licenses ul JOIN licenses l ON l.id = ul.license_id WHERE ul.user_id = u.id AND l.code = 'SAFETY_6HR')
   ORDER BY u.id LIMIT 1`);
 const body = (branch, emp, extra = {}) => ({
   branchId: String(branch), taskType: 'ONETIME', date: '2031-03-17', startTime: '09:00', endTime: '11:00',

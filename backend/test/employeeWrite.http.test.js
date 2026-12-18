@@ -93,7 +93,9 @@ test('權限：未登入 401；一般員工不能新增、不能改別人；副�
 test('更新員工：管理員可改職位，登入角色跟著變', async (t) => {
   const base = start(t);
   const admin = await login(base, 'admin', 'admin123');
-  const emp = (await (await call(base, 'POST', '/employees', admin, BODY('9'))).json()).data;
+  // 主任至少要有一個組別，所以這位原本就要有組別
+  const groupId = String((await pool.query('SELECT id FROM regions WHERE is_active ORDER BY id LIMIT 1')).rows[0].id);
+  const emp = (await (await call(base, 'POST', '/employees', admin, BODY('9', { groupId }))).json()).data;
   const res = await call(base, 'PATCH', `/employees/${emp.id}`, admin, { position: 'LEADER' });
   assert.equal((await res.json()).data.position, 'LEADER');
   const role = await pool.query('SELECT r.code FROM users u JOIN roles r ON r.id = u.role_id WHERE u.employee_no = $1', [`${NO}9`]);
@@ -174,7 +176,9 @@ test('證照期限：一般員工不能改自己的證照，副理可以', async
   const base = start(t);
   const admin = await login(base, 'admin', 'admin123');
   const manager = await login(base, 'manager', 'manager123');
-  const emp = (await (await call(base, 'POST', '/employees', admin, BODY('13', { licenses: undefined, licenseDetails: [{ code: 'FIRE_ANT' }] }))).json()).data;
+  // 副理只能改自己管的大區內的員工，所以這位要有組別
+  const groupId = String((await pool.query('SELECT id FROM regions WHERE is_active ORDER BY id LIMIT 1')).rows[0].id);
+  const emp = (await (await call(base, 'POST', '/employees', admin, BODY('13', { groupId, licenses: undefined, licenseDetails: [{ code: 'FIRE_ANT' }] }))).json()).data;
 
   const byManager = await call(base, 'PATCH', `/employees/${emp.id}`, manager, { licenseDetails: [{ code: 'PEST_CONTROL', expiresOn: '2031-01-01' }] });
   assert.equal(byManager.status, 200);
@@ -201,4 +205,24 @@ test('證照期限：只送 licenses（舊寫法）不會清掉已填的期限�
   // 取消選取的證照會被移除
   const removed = (await (await call(base, 'PATCH', `/employees/${emp.id}`, admin, { licenses: ['FIRE_ANT'] })).json()).data;
   assert.deepEqual(removed.licenseDetails, [{ code: 'FIRE_ANT', effectiveOn: null, expiresOn: null }]);
+});
+
+test('指定休假：每一段各自的假別，重疊會被擋下', async (t) => {
+  const base = start(t);
+  const admin = await login(base, 'admin', 'admin123');
+  const leaves = [
+    { start: '2030-10-11', end: '2030-10-15', leaveType: 'REGULAR_LEAVE' },
+    { start: '2030-12-24', end: '2030-12-25', leaveType: 'ANNUAL_LEAVE' },
+  ];
+  const emp = (await (await call(base, 'POST', '/employees', admin, BODY('15', { leaves, designatedLeaves: undefined, leaveType: undefined }))).json()).data;
+  assert.deepEqual(emp.leaves, leaves);
+  assert.equal(emp.designatedLeaves.length, 7);
+  const rows = await pool.query('SELECT start_date::text AS s, leave_type AS t FROM user_leaves WHERE user_id = $1::bigint ORDER BY start_date', [emp.id]);
+  assert.deepEqual(rows.rows.map((r) => [r.s, r.t]), [['2030-10-11', 'REGULAR_LEAVE'], ['2030-12-24', 'ANNUAL_LEAVE']]);
+
+  const overlap = await call(base, 'PATCH', `/employees/${emp.id}`, admin, {
+    leaves: [{ start: '2030-10-11', end: '2030-10-15', leaveType: 'REGULAR_LEAVE' }, { start: '2030-10-15', end: '2030-10-16', leaveType: 'ANNUAL_LEAVE' }],
+  });
+  assert.equal(overlap.status, 422);
+  assert.match(JSON.stringify(await overlap.json()), /這段日期和已有的排休重疊/);
 });

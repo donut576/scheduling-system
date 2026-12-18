@@ -22,6 +22,9 @@ export interface Task {
   timeRemark?: string;
   headcount: number;
   shift: ShiftType;
+  /** 轄區（表單選的，或由客戶地址與班別推算） */
+  regionId?: string;
+  regionName?: string;
   route: string;
   contents: TaskContent[];
   otherContentNote?: string;
@@ -66,7 +69,10 @@ export interface TaskFormData {
   timeMode?: TimeMode;
   timeRemark?: string;
   headcount: number;
-  shift: ShiftType;
+  /** 有帶 regionId 時由後端依轄區決定，可不填 */
+  shift?: ShiftType;
+  /** 選擇的轄區 id */
+  regionId?: string;
   route: string;
   contents: TaskContent[];
   otherContentNote?: string;
@@ -135,6 +141,7 @@ export type TaskContent =
   | 'P'
   | 'R'
   | 'S'
+  | 'NCS'
   | 'TERMITE'
   | 'FIRE_ANT'
   | 'BED_BUG'

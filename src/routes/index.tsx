@@ -17,9 +17,9 @@ import { scheduleRoutes } from '@/routes/modules/schedule';
 import { customerRoutes } from '@/routes/modules/customer';
 import { employeeRoutes } from '@/routes/modules/employee';
 import { notificationRoutes } from '@/routes/modules/notification';
-import { approvalRoutes } from '@/routes/modules/approval';
 import { pendingCustomerRoutes } from '@/routes/modules/pending-customer';
 import { mapRoutes } from '@/routes/modules/map';
+import { regionScopeRoutes } from '@/routes/modules/region-scope';
 import i18n from '@/i18n';
 
 // Lazy loaded pages
@@ -98,11 +98,11 @@ const protectedChildRoutes: RouteObject[] = [
     ...route,
     element: <LazyLoad>{route.element}</LazyLoad>,
   })),
-  ...approvalRoutes.map((route) => ({
+  ...pendingCustomerRoutes.map((route) => ({
     ...route,
     element: <LazyLoad>{route.element}</LazyLoad>,
   })),
-  ...pendingCustomerRoutes.map((route) => ({
+  ...regionScopeRoutes.map((route) => ({
     ...route,
     element: <LazyLoad>{route.element}</LazyLoad>,
   })),

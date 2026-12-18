@@ -25,7 +25,7 @@ test('班表事件帶任務所屬群組名稱與顏色；同行政區屬於早�
   const base = `http://localhost:${server.address().port}/api/v1`;
   const token = await login(base);
   // 找一個同時屬於「…早」與「…晚」群組的客戶（例：士林區同時是北早、北一晚）
-  const cust = (await pool.query(`SELECT c.id FROM customers c WHERE c.is_active AND c.license_restriction = 'NONE'
+  const cust = (await pool.query(`SELECT c.id FROM customers c WHERE c.is_active AND c.license_restrictions = '{}'
     AND EXISTS (SELECT 1 FROM region_areas ra JOIN regions r ON r.id = ra.region_id WHERE ra.city = c.city AND (ra.district IS NULL OR ra.district = c.district) AND r.name LIKE '%早')
     AND EXISTS (SELECT 1 FROM region_areas ra JOIN regions r ON r.id = ra.region_id WHERE ra.city = c.city AND (ra.district IS NULL OR ra.district = c.district) AND r.name LIKE '%晚')
     ORDER BY c.id LIMIT 1`)).rows[0];

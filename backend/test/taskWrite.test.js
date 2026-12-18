@@ -49,9 +49,9 @@ test('客戶篩選：只列啟用中；範圍與關鍵字都用參數', () => {
 
 test('客戶轉成前端格式：證照限制對應 requiredLicenses', () => {
   const c = mapCustomer({ id: 5, group_id: 2, group_name: '集團', name: '分店', address: null, latitude: null, longitude: null,
-    license_restriction: 'PEST_CONTROL', license_restriction_note: null, remarks: null, contact_name: null, contact_phone: null });
+    license_restrictions: ['SAFETY_6HR'], license_restriction_note: null, remarks: null, contact_name: null, contact_phone: null });
   assert.equal(c.id, '5'); assert.equal(c.branchId, '5'); assert.equal(c.groupId, '2');
-  assert.deepEqual(c.requiredLicenses, ['PEST_CONTROL']);
+  assert.deepEqual(c.requiredLicenses, ['SAFETY_6HR']);
   assert.equal(c.address, ''); assert.equal(c.latitude, undefined);
 });
 

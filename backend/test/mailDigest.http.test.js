@@ -79,6 +79,34 @@ test('新增 → 寄出（新增）→ 修改 → 寄出（修改）→ 取消 �
   assert.equal((await mails()).length, before3, '寄出前新增又取消，不該有信');
 });
 
+test('發送紀錄：一封信帶全部任務；寄送失敗的也列出，但不外露 SMTP 原始錯誤；重試中的不列', async (t) => {
+  const base = start(t);
+  const admin = await login(base, 'admin', 'admin123');
+  const items = JSON.stringify(['CREATED', 'UPDATED'].map((action, i) => (
+    { action, taskDate: `2026-12-2${i}`, taskTime: '0900', groupName: 'G', branchName: `B${i}`, taskId: String(i) })));
+  const add = async (status, attempts, error) => (await pool.query(`INSERT INTO email_outbox
+      (to_email, subject, body, status, attempts, last_error, recipient_type, recipient_name, items, sent_at)
+    VALUES ('', 's', 'b', $1, $2, $3, 'CUSTOMER', 'G - B', $4::jsonb, CASE WHEN $1 = 'SENT' THEN now() END) RETURNING id::text AS id`,
+  [status, attempts, error, items])).rows[0].id;
+  const sent = await add('SENT', 1, null);
+  const noEmail = await add('FAILED', 0, '收件人沒有 email');
+  const smtp = await add('FAILED', 3, 'connect ECONNREFUSED 10.0.0.1:25');
+  const retrying = await add('QUEUED', 1, 'timeout');
+  // 重試中的信之後會被其他測試真的處理，所以先清掉
+  t.after(() => pool.query('DELETE FROM email_outbox WHERE id = $1::bigint', [retrying]));
+
+  const res = await call(base, 'GET', '/notifications?page=1&pageSize=100', admin);
+  const byId = new Map(res.data.list.map((n) => [n.id, n]));
+  assert.equal(byId.get(sent).payload.tasks.length, 2);
+  assert.equal(byId.get(sent).payload.failReason, undefined);
+  assert.equal(byId.get(noEmail).payload.failReason, '收件人沒有 email');
+  assert.equal(byId.get(noEmail).status, 'NOT_NOTIFIED');
+  assert.ok(byId.get(noEmail).createdAt);
+  assert.equal(byId.get(smtp).payload.failReason, '寄信服務發生錯誤，已嘗試 3 次');
+  assert.ok(!JSON.stringify(res).includes('ECONNREFUSED'));
+  assert.equal(byId.has(retrying), false);
+});
+
 test('發送紀錄：主任只看自己寄的；員工看不到；通知設定可讀寫', async (t) => {
   const base = start(t);
   const admin = await login(base, 'admin', 'admin123');

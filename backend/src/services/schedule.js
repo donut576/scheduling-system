@@ -3,7 +3,6 @@ import { validate, parseId } from '../utils/validate.js';
 import { AppError, ERROR_CODES } from '../utils/response.js';
 import { getScope, scopeCondition, customerScopeCondition, customerInRegionNames, customerInRegionId, CUSTOMER_REGION_JOIN } from './scope.js';
 import { BASE_SELECT, loadRelations, mapTask } from './tasks.js';
-import { pickRegion } from './taskChanges.js';
 
 export const DIMENSIONS = ['overview', 'customer', 'employee'];
 // 排班可指派的職位（與前端 ASSIGNABLE_POSITIONS 一致）
@@ -118,30 +117,6 @@ const employeeResources = async (q, scope) => {
   });
 };
 
-// 每筆任務所屬的群組（轄區＋班別，名稱已含早／晚）：由客戶地址找出涵蓋的群組，
-// 同一行政區屬於多個群組時依「施作同仁所屬群組 → 任務班別 → id 最小」挑選（與寄信挑主任同一套規則）。
-// 排班日曆與儀表板的任務顏色都用這個；回傳 Map<任務 id, { name, color }>
-const taskRegions = async (taskRows, assigneesOf) => {
-  const out = new Map();
-  if (taskRows.length === 0) return out;
-  const customerIds = [...new Set(taskRows.map((r) => r.customer_id))];
-  const r = await query(`SELECT DISTINCT c.id::text AS cid, rg.id::text AS id, rg.name, rg.color FROM customers c
-    JOIN region_areas ra ON ra.city = c.city AND (ra.district IS NULL OR ra.district = c.district)
-    JOIN regions rg ON rg.id = ra.region_id WHERE c.id = ANY($1::bigint[])`, [customerIds]);
-  const byCustomer = new Map();
-  for (const row of r.rows) byCustomer.set(row.cid, [...(byCustomer.get(row.cid) || []), row]);
-  for (const t of taskRows) {
-    const cands = byCustomer.get(String(t.customer_id)) || [];
-    const pickedId = pickRegion(cands, {
-      assigneeRegionIds: (assigneesOf.get(t.id) || []).map((a) => a.groupId).filter(Boolean),
-      shift: t.shift || null,
-    });
-    const picked = cands.find((c) => c.id === pickedId);
-    if (picked) out.set(String(t.id), { name: picked.name, color: picked.color || undefined });
-  }
-  return out;
-};
-
 // 任務詳細要顯示的客戶資料（地址、聯絡窗口、備用窗口）與同仁電話。
 // 直接跟著班表事件回傳，不讓前端另外查客戶／員工清單——那兩份清單有轄區限制，跨區支援的任務會查不到。
 const taskContacts = async (taskRows, assigneesOf) => {
@@ -181,15 +156,14 @@ export const getSchedule = async (user, rawQuery) => {
     query(`SELECT task_id, string_agg(message, '；' ORDER BY id) AS reason FROM task_alerts
            WHERE task_id = ANY($1::bigint[]) GROUP BY task_id`, [ids]),
   ]);
-  const regionOf = await taskRegions(taskRows, rel.assignees);
   const contacts = await taskContacts(taskRows, rel.assignees);
   const colorOf = new Map(colors.rows.map((r) => [String(r.id), r.color || undefined]));
   const reasonOf = new Map(alerts.rows.map((r) => [String(r.task_id), r.reason]));
 
   const baseEvents = inRange.map(({ row, range }) => {
     const assignees = rel.assignees.get(row.id) || [];
-    const task = mapTask(row, { contents: rel.contents.get(row.id) || [], assignees, series: rel.series.get(row.series_id) || null });
-    const region = regionOf.get(String(row.id));
+    const region = rel.regions.get(String(row.id));
+    const task = mapTask(row, { contents: rel.contents.get(row.id) || [], assignees, series: rel.series.get(row.series_id) || null, region });
     const color = region?.color || colorOf.get(String(row.customer_id));
     return {
       id: `event-${row.id}`,

@@ -1,6 +1,6 @@
 import { withTransaction } from '../db.js';
 
-// 證照到期通知：每天檢查一次，員工的證照在 30 天內到期，就在「負責主任」的系統通知出現一筆。
+// 證照到期通知：每天檢查一次，員工的證照在 30 天內到期，就在群組主任（region_leaders）的系統通知出現一筆；有多位主任時每位都收到。
 // - 同一位主任、同一張證照（同一個到期日）只有一筆，之後每天更新剩餘天數
 // - 跨過 30、14、7 天這幾個門檻時，重設為未讀並更新時間（提醒再看一次）
 // - 證照更新（到期日變了）或員工離職／停用後，舊的通知會被清掉
@@ -30,14 +30,16 @@ export const runLicenseExpiryCheck = () => withTransaction(async (q) => {
   if (!lock.rows[0].ok) return { skipped: true };
 
   const r = await q(`SELECT u.id::text AS uid, u.name, l.license_name, ul.license_id::text AS lid, ul.expires_on::text AS exp,
-      (ul.expires_on - (now() AT TIME ZONE 'Asia/Taipei')::date)::int AS days_left, rg.leader_id::text AS leader
+      (ul.expires_on - (now() AT TIME ZONE 'Asia/Taipei')::date)::int AS days_left, rl.user_id::text AS leader
     FROM user_licenses ul
     JOIN users u ON u.id = ul.user_id AND u.is_active
     JOIN licenses l ON l.id = ul.license_id
-    JOIN regions rg ON rg.id = u.region_id AND rg.leader_id IS NOT NULL
+    JOIN regions rg ON rg.id = u.region_id AND rg.is_active
+    JOIN region_leaders rl ON rl.region_id = rg.id
+    JOIN users lu ON lu.id = rl.user_id AND lu.is_active
     WHERE ul.expires_on IS NOT NULL
       AND ul.expires_on - (now() AT TIME ZONE 'Asia/Taipei')::date BETWEEN 0 AND $1::int
-    ORDER BY ul.expires_on, u.id`, [LICENSE_NOTICE_DAYS]);
+    ORDER BY ul.expires_on, u.id, rl.user_id`, [LICENSE_NOTICE_DAYS]);
 
   const keep = [];
   for (const row of r.rows) {

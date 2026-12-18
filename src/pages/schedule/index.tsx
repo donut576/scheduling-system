@@ -7,13 +7,12 @@ import {
   Space,
   Select,
   Modal,
-  Input,
   Tabs,
   Tag,
   Badge,
   message,
 } from 'antd';
-import type { TabsProps } from 'antd';
+import type { SelectProps, TabsProps } from 'antd';
 import {
   LeftOutlined,
   RightOutlined,
@@ -38,7 +37,10 @@ import { useUserStore } from '@/stores/useUserStore';
 import { useCustomerGroups } from '@/queries/useCustomerQueries';
 import { useEmployeeList } from '@/queries/useEmployeeQueries';
 import { useTaskDetail, useUpdateTask, useTaskList } from '@/queries/useTaskQueries';
-import { AREA_OPTIONS, EMPLOYEE_SHIFT_OPTIONS } from '@/constants/groups';
+import { AREA_OPTIONS } from '@/constants/groups';
+import { useRegionAreas } from '@/queries/useRegionQueries';
+import { useDictStore } from '@/stores/useDictStore';
+import { toRegionOptions } from '@/utils/regionOptions';
 import { isAddressInRegion, normalizeRegion } from '@/utils/regionMapping';
 import { isRealApi, LEGACY_DEFAULT_AREA } from '@/utils/dataSource';
 import { formatTaskContents } from '@/constants/taskStatus';
@@ -61,53 +63,14 @@ const { RangePicker } = DatePicker;
  * 日期導覽、模糊搜尋與下拉篩選（全部支援 allowClear 小叉叉清除）、
  * 雙行 Resource 標頭、手勢/滾輪時間縮放以及小卡點擊開啟任務詳情/編輯功能。
  */
-/** 後端回 422 的排班警示（42202 一般警示、42203 證照不符）；其他錯誤回傳 null */
-const getAlertConflict = (err: unknown): { message: string; needsApproval: boolean } | null => {
+/** 後端回 422 的排班警示（42202 一般警示、42203 證照不符）時，回傳要顯示的訊息；其他錯誤回傳 null */
+const getAlertConflictMessage = (err: unknown): string | null => {
   const res = (
     err as { response?: { status?: number; data?: { code?: number; message?: string } } }
   )?.response;
   const code = res?.data?.code;
   if (res?.status !== 422 || (code !== 42202 && code !== 42203)) return null;
-  const text = res.data?.message ?? '排班警示';
-  return { message: text, needsApproval: text.includes('核准') };
-};
-
-/** 跳出視窗請使用者填寫備註：證照不符＝送出核准申請（經理核准），其他警示＝特許放行 */
-const promptOverrideRemark = (
-  conflict: { message: string; needsApproval: boolean },
-  onSubmit: (remark: string) => Promise<void>,
-  onCancel?: () => void,
-) => {
-  let remark = '';
-  Modal.confirm({
-    title: conflict.needsApproval ? '排班警示：送出核准申請' : '排班警示：需要特許備註',
-    icon: <ExclamationCircleOutlined />,
-    content: (
-      <div>
-        <div style={{ marginBottom: 8 }}>{conflict.message}</div>
-        <Input.TextArea
-          rows={3}
-          maxLength={500}
-          placeholder="請填寫備註（必填）"
-          onChange={(e) => {
-            remark = e.target.value;
-          }}
-        />
-      </div>
-    ),
-    okText: conflict.needsApproval ? '送出核准申請' : '特許放行',
-    cancelText: '取消',
-    onCancel,
-    onOk: async () => {
-      const text = remark.trim();
-      if (!text) {
-        message.warning('請填寫備註');
-        return Promise.reject(new Error('remark required'));
-      }
-      await onSubmit(text);
-      return undefined;
-    },
-  });
+  return res.data?.message ?? '排班警示';
 };
 
 const SchedulePage: FC = () => {
@@ -136,6 +99,7 @@ const SchedulePage: FC = () => {
   const [groupId, setGroupId] = useState<string | undefined>(undefined);
   const [branchId, setBranchId] = useState<string | undefined>(undefined);
   const [employeeId, setEmployeeId] = useState<string | undefined>(undefined);
+  // 轄區：真後端是轄區 id；模擬資料是舊的地區名稱
   const [selectedArea, setSelectedArea] = useState<string | undefined>(undefined);
   const [selectedShift, setSelectedShift] = useState<string | undefined>(undefined);
 
@@ -153,6 +117,14 @@ const SchedulePage: FC = () => {
   const [isDraggingEvent, setIsDraggingEvent] = useState(false);
   const [draggingUnscheduledTask, setDraggingUnscheduledTask] = useState<Task | null>(null);
   const [copyModalOpen, setCopyModalOpen] = useState(false);
+
+  // 轄區選項讀資料庫（與「轄區範圍」頁同一份），班別選項來自後端字典
+  const { data: regionData } = useRegionAreas();
+  const areaOptions = useMemo<NonNullable<SelectProps['options']>>(
+    () => (isRealApi ? toRegionOptions(regionData) : [...AREA_OPTIONS]),
+    [regionData],
+  );
+  const shiftOptions = useDictStore((state) => state.shifts);
 
   // 查詢客戶集團與員工清單
   const { data: customerGroups } = useCustomerGroups();
@@ -225,7 +197,11 @@ const SchedulePage: FC = () => {
     );
     const activeArea = isLeader ? leaderArea : selectedArea;
     if (activeArea) {
-      list = list.filter((e) => e.area === activeArea || e.groupName?.includes(activeArea));
+      list = list.filter((e) =>
+        isRealApi
+          ? e.groupId === activeArea || e.groupIds?.includes(activeArea)
+          : e.area === activeArea || e.groupName?.includes(activeArea),
+      );
     }
     if (selectedShift) {
       list = list.filter((e) => e.shift === selectedShift || e.groupName?.includes(selectedShift));
@@ -422,6 +398,12 @@ const SchedulePage: FC = () => {
     }
 
     // employee dimension
+    if (isRealApi) {
+      return {
+        employeeId: employeeId || undefined,
+        areaId: selectedArea || undefined,
+      };
+    }
     const matchedEmployee = employees.find(
       (e) =>
         (selectedArea && e.area === selectedArea && selectedShift && e.shift === selectedShift) ||
@@ -561,12 +543,11 @@ const SchedulePage: FC = () => {
         : task.originalDate;
       const makeupReason = isReschedulingToFuture ? '逾期改期補做' : task.makeupReason;
 
-      const submit = async (overrideRemark?: string): Promise<void> => {
+      const submit = async (): Promise<void> => {
         try {
-          const saved = await updateTaskMutation.mutateAsync({
+          await updateTaskMutation.mutateAsync({
             id: taskId,
             data: {
-              ...(overrideRemark ? { overrideRemark } : {}),
               groupId: task.groupId,
               branchId: targetBranchId,
               taskType: task.taskType,
@@ -588,10 +569,6 @@ const SchedulePage: FC = () => {
               status: newStatus,
             },
           });
-          if (saved?.status === 'PENDING_APPROVAL') {
-            message.info('排班警示，已送出核准申請，經理（副總）核准後才會正式排入班表');
-            return;
-          }
           if (newStatus === 'SCHEDULED') {
             message.success(
               `已成功將「${task.groupName} - ${task.branchName}」全員指派完成 (${newAssigneeIds.length}/${requiredHeadcount}人)，正式排入班表！`,
@@ -610,12 +587,7 @@ const SchedulePage: FC = () => {
             );
           }
         } catch (err) {
-          const conflict = getAlertConflict(err);
-          if (conflict) {
-            promptOverrideRemark(conflict, submit);
-            return;
-          }
-          message.error('排班失敗，請稍後再試');
+          message.error(getAlertConflictMessage(err) ?? '排班失敗，請稍後再試');
         }
       };
       await submit();
@@ -655,26 +627,13 @@ const SchedulePage: FC = () => {
         data.branchId = arg.newResourceId;
       }
 
-      const submit = async (overrideRemark?: string): Promise<void> => {
+      const submit = async (): Promise<void> => {
         try {
-          const saved = await updateTaskMutation.mutateAsync({
-            id: se.taskId,
-            data: { ...data, ...(overrideRemark ? { overrideRemark } : {}) },
-          });
-          if (saved?.status === 'PENDING_APPROVAL') {
-            arg.revert();
-            message.info('排班警示，已送出核准申請，經理（副總）核准後才會正式排入班表');
-            return;
-          }
+          await updateTaskMutation.mutateAsync({ id: se.taskId, data });
           message.success('已更新排班');
         } catch (err) {
-          const conflict = getAlertConflict(err);
-          if (conflict) {
-            promptOverrideRemark(conflict, submit, () => arg.revert());
-            return;
-          }
           arg.revert();
-          message.error('更新排班失敗，請稍後再試');
+          message.error(getAlertConflictMessage(err) ?? '更新排班失敗，請稍後再試');
         }
       };
       await submit();
@@ -1682,30 +1641,33 @@ const SchedulePage: FC = () => {
                           {t('schedule.areaLabel')}
                         </span>
                         <Select
-                          aria-label="地區篩選"
+                          aria-label="轄區篩選"
                           placeholder={t('schedule.selectAreaPlaceholder')}
                           allowClear
                           style={{ width: 140 }}
-                          options={AREA_OPTIONS}
+                          options={areaOptions}
                           value={selectedArea}
                           onChange={setSelectedArea}
                         />
                       </div>
                     )}
-                    <div className="schedule-filter-item">
-                      <span className="schedule-filter-label" style={{ marginRight: 6 }}>
-                        {t('schedule.shiftLabel')}
-                      </span>
-                      <Select
-                        aria-label={t('schedule.shiftFilter')}
-                        placeholder={t('schedule.selectShiftPlaceholder')}
-                        allowClear
-                        style={{ width: 140 }}
-                        options={EMPLOYEE_SHIFT_OPTIONS}
-                        value={selectedShift}
-                        onChange={setSelectedShift}
-                      />
-                    </div>
+                    {/* 轄區名稱已包含班別（北早、桃竹晚…）；主任沒有轄區選單，保留班別 */}
+                    {(!isRealApi || isLeader) && (
+                      <div className="schedule-filter-item">
+                        <span className="schedule-filter-label" style={{ marginRight: 6 }}>
+                          {t('schedule.shiftLabel')}
+                        </span>
+                        <Select
+                          aria-label={t('schedule.shiftFilter')}
+                          placeholder={t('schedule.selectShiftPlaceholder')}
+                          allowClear
+                          style={{ width: 140 }}
+                          options={shiftOptions}
+                          value={selectedShift}
+                          onChange={setSelectedShift}
+                        />
+                      </div>
+                    )}
                   </Space>
                 )}
               </div>

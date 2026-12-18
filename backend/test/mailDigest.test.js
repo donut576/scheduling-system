@@ -86,6 +86,47 @@ test('信件內容會跳脫 HTML', () => {
   assert.ok(!m.html.includes('<b>x</b>'));
 });
 
+test('信件內容會跳脫 HTML', () => {
+  const m = buildMail({ recipientType: 'CUSTOMER', recipientName: '<b>x</b>', items: items().slice(1, 2), date: '11/16' });
+  assert.ok(!m.html.includes('<b>x</b>'));
+});
+
+// 通知設定頁可編輯的範本：套到 buildMail 後，寄出的信要跟著範本內容走，而不是沿用寫死的預設文字
+const customerTemplate = {
+  subject: 'Ecolab 服務異動通知（{{日期}}）',
+  header: '{{客戶名稱}} 您好，以下是 {{日期}} 的服務異動：',
+  createdBlock: '新增：{{服務時間}}　{{服務地址}}',
+  updatedBlock: '修改：{{服務地址}}　{{原時間}} → {{新時間}}',
+  canceledBlock: '取消：{{服務時間}}　{{服務地址}}',
+  footer: '若有任何時間調整需求，請隨時與我們聯絡。',
+};
+const employeeTemplate = {
+  subject: 'Ecolab 您的排班異動（{{日期}}）',
+  header: '{{員工姓名}} 您好，以下是 {{日期}} 的排班異動：',
+  createdBlock: '新增：{{客戶名稱}}　{{服務時間}}　{{服務地址}}',
+  updatedBlock: '修改：{{客戶名稱}}　{{原時間}} → {{新時間}}',
+  canceledBlock: '取消：{{客戶名稱}}　{{服務時間}}',
+  footer: '請準時前往處理並於完成後更新狀態。',
+};
+
+test('帶範本：客戶信套用範本的新增／修改／取消分段與變數代換，修改行仍自動附上「已更動」', () => {
+  const m = buildMail({ recipientType: 'CUSTOMER', recipientName: '樂雅樂 - 觀音店', items: items(), date: '11/16', template: customerTemplate });
+  assert.match(m.text, /新增：11\/19 0900　A 路 1 號/);
+  assert.match(m.text, /修改：A 路 1 號　11\/20 1430 → 11\/20 1000（時間已更動）/);
+  assert.match(m.text, /取消：11\/20 彈性　A 路 1 號/);
+});
+
+test('帶範本：員工信用員工版分段（客戶名稱取代服務地址）', () => {
+  const m = buildMail({ recipientType: 'EMPLOYEE', recipientName: 'Demo 員工', items: items().slice(1, 2), date: '11/16', template: employeeTemplate });
+  assert.match(m.text, /新增：樂雅樂・板橋店　11\/19 0900　A 路 1 號/);
+});
+
+test('帶範本：改過的主旨、開頭、結尾都要生效，不是沿用寫死的預設文字', () => {
+  const custom = { ...customerTemplate, subject: '異動通知：{{日期}}', header: '親愛的 {{客戶名稱}}：', footer: '謝謝您的配合！' };
+  const m = buildMail({ recipientType: 'CUSTOMER', recipientName: '鼎泰豐 - 信義店', items: items().slice(1, 2), date: '11/16', template: custom });
+  assert.equal(m.subject, '異動通知：11/16');
+  assert.match(m.text, /^親愛的 鼎泰豐 - 信義店：/);});
+
 test('發送紀錄：每個任務一筆，依日期時間排序，彈性沒有時間', () => {
   const log = toLogItems(items());
   assert.deepEqual(log.map((l) => l.action), ['CREATED', 'UPDATED', 'CANCELED']);

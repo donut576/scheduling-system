@@ -106,31 +106,6 @@ describe('filterSendLog / recipientText', () => {
   });
 });
 
-describe('SendLogCard', () => {
-  it('列表顯示標籤與收件對象，點擊開啟通知發送詳情', async () => {
-    setUser('MANAGER', 'm1');
-    setList([
-      {
-        ...base,
-        id: '1',
-        type: 'CUSTOMER_NOTIFY',
-        recipientId: 'c1',
-        recipientName: '樂雅樂 - 觀音',
-        subject: '主旨A',
-        content: '內文A',
-        senderName: '王主任',
-      },
-    ]);
-    render(<SendLogCard />);
-    const row = screen.getByTestId('send-log-row');
-    expect(within(row).getByText('任務・客戶')).toBeInTheDocument();
-    expect(within(row).getByText('樂雅樂 - 觀音')).toBeInTheDocument();
-    await userEvent.click(row);
-    expect(await screen.findByText('通知發送詳情')).toBeInTheDocument();
-    expect(screen.getByText('主旨A')).toBeInTheDocument();
-  });
-});
-
 describe('SystemNotificationCard', () => {
   it('只顯示證照即將到期（審核結果不顯示）；紅圈未讀數、藍點、摘要列、剩 N 天', () => {
     setUser('LEADER');
@@ -244,54 +219,105 @@ describe('TaskChangeCard', () => {
   });
 });
 
-describe('SendLogCard 任務資訊與分組', () => {
-  it('顯示任務日期塊、新增修改取消、任務時間；可篩選類別；較早的日期預設收合', async () => {
-    setUser('MANAGER', 'm1');
-    const today = new Date().toISOString();
-    const old = new Date(Date.now() - 3 * 86400000).toISOString();
+describe('SendLogCard 一封信一列', () => {
+  // 固定日期（台灣時間），避免跨日造成測試結果不穩
+  const mail = (
+    id: string,
+    type: 'CUSTOMER_NOTIFY' | 'EMPLOYEE_DISPATCH',
+    recipientName: string,
+    createdAt: string,
+    actions: ('CREATED' | 'UPDATED' | 'CANCELED')[],
+    failReason?: string,
+  ): DashboardNotification => ({
+    ...base,
+    id,
+    type,
+    recipientId: id,
+    recipientName,
+    subject: 's',
+    content: '郵件內文',
+    createdAt,
+    payload: {
+      kind: 'SEND_LOG',
+      failReason,
+      tasks: actions.map((action, i) => ({
+        taskId: `${id}-${i}`,
+        action,
+        taskDate: '2026-12-22',
+        taskTime: i === 0 ? '1400' : undefined,
+        flexible: i > 0,
+        shift: i === 0 ? '早班' : undefined, // 舊信沒有班別
+        contents: ['P', 'TERMITE'],
+        groupName: '星耀科技',
+        branchName: `分店${i + 1}`,
+      })),
+    },
+  });
+  const rowOf = (name: string) =>
+    screen.getAllByTestId('send-log-row').find((r) => within(r).queryByText(name))!;
+
+  beforeEach(() => setUser('MANAGER', 'm1'));
+
+  it('多個任務的信只有一列：顯示任務總數與各異動類型的數量；點開才列出任務', async () => {
     setList([
-      {
-        ...base,
-        id: '1',
-        type: 'CUSTOMER_NOTIFY',
-        recipientId: 'c1',
-        recipientName: '樂雅樂 - 觀音',
-        subject: 's',
-        content: 'c',
-        sentAt: today,
-        payload: { kind: 'SEND_LOG', action: 'CANCELED', taskDate: '2026-11-16', taskTime: '1430' },
-      },
-      {
-        ...base,
-        id: '2',
-        type: 'EMPLOYEE_DISPATCH',
-        recipientId: 'e1',
-        recipientName: '王小明',
-        subject: 's',
-        content: 'c',
-        sentAt: today,
-      },
-      {
-        ...base,
-        id: '3',
-        type: 'EMPLOYEE_DISPATCH',
-        recipientId: 'e2',
-        recipientName: '舊的人',
-        subject: 's',
-        content: 'c',
-        sentAt: old,
-      },
-    ] as DashboardNotification[]);
+      mail('1', 'CUSTOMER_NOTIFY', '星耀科技 - 內湖', '2026-12-17T17:00:00+08:00', [
+        'CREATED',
+        'CREATED',
+        'UPDATED',
+      ]),
+      mail('2', 'EMPLOYEE_DISPATCH', '王小明', '2026-12-17T17:00:00+08:00', ['CANCELED']),
+    ]);
     render(<SendLogCard />);
-    const rows = screen.getAllByTestId('send-log-row');
-    expect(rows).toHaveLength(2); // 舊的一天收合
-    // 兩封同時寄出，順序不固定，所以用收件對象找那一列
-    const row = rows.find((r) => within(r).queryByText('樂雅樂 - 觀音'))!;
-    expect(within(row).getByText('取消')).toBeInTheDocument();
-    expect(within(row).getByText('1430')).toBeInTheDocument();
-    expect(within(row).getByTestId('date-block')).toHaveTextContent('11月16');
+    expect(screen.getAllByTestId('send-log-row')).toHaveLength(2);
+    const row = rowOf('星耀科技 - 內湖');
+    expect(within(row).getByText('客戶')).toBeInTheDocument();
+    expect(within(row).getByLabelText('3 項任務')).toBeInTheDocument(); // 不顯示文字，只給讀屏
+    expect(within(row).getByLabelText('新增 2')).toBeInTheDocument();
+    expect(within(row).getByLabelText('修改 1')).toBeInTheDocument();
+    expect(within(row).queryByLabelText(/取消/)).not.toBeInTheDocument();
+    expect(within(row).queryByTestId('send-log-detail')).not.toBeInTheDocument();
+
+    await userEvent.click(within(row).getByRole('button'));
+    const detail = within(row).getByTestId('send-log-detail');
+    expect(within(detail).getByText('12/22 週二 早班 1400')).toBeInTheDocument();
+    expect(within(detail).getAllByText('12/22 週二 彈性')).toHaveLength(2);
+    expect(within(detail).getAllByText('白蟻')).toHaveLength(3); // 客戶的信列任務內容，不重複分店名
+    expect(within(detail).queryByText(/分店1/)).not.toBeInTheDocument();
+    expect(screen.queryByText('郵件內文')).not.toBeInTheDocument();
+
+    const emp = rowOf('王小明');
+    await userEvent.click(within(emp).getByRole('button'));
+    expect(within(emp).getByText('星耀科技 · 分店1')).toBeInTheDocument(); // 員工的信列公司＋分店
+  });
+
+  it('同一時間寄出：時間在日期標題；不同時間：改在明細顯示，切換分頁也一樣', async () => {
+    setList([
+      mail('1', 'CUSTOMER_NOTIFY', '甲', '2026-12-17T17:00:00+08:00', ['CREATED']),
+      mail('2', 'EMPLOYEE_DISPATCH', '乙', '2026-12-17T18:30:00+08:00', ['CREATED']),
+      mail('3', 'EMPLOYEE_DISPATCH', '丙', '2026-12-16T17:00:00+08:00', ['CREATED']),
+    ]);
+    render(<SendLogCard />);
+    const [latest, older] = screen.getAllByTestId('send-log-group');
+    expect(within(latest!).queryByText(/寄出/)).not.toBeInTheDocument();
+    expect(within(older!).getByText(/17:00 寄出/)).toBeInTheDocument();
+    expect(within(older!).getAllByTestId('send-log-row')).toHaveLength(1); // 日期只是分隔，不收合
+
     await userEvent.click(screen.getByRole('button', { name: '員工' }));
-    expect(screen.getAllByTestId('send-log-row')).toHaveLength(1);
-    expect(screen.getAllByTestId('send-log-group')).toHaveLength(2);
+    expect(screen.getAllByTestId('send-log-row')).toHaveLength(2); // 乙、丙
+    await userEvent.click(within(rowOf('乙')).getByRole('button'));
+    expect(within(rowOf('乙')).getByText('18:30 寄出')).toBeInTheDocument();
+  });
+
+  it('寄送失敗：列出原因，摘要分開計算失敗封數', () => {
+    setList([
+      mail('1', 'CUSTOMER_NOTIFY', '甲', NOW, ['CREATED']),
+      mail('2', 'CUSTOMER_NOTIFY', '乙', NOW, ['CREATED'], '收件人沒有 email'),
+    ]);
+    render(<SendLogCard />);
+    expect(screen.getByTestId('send-log-summary')).toHaveTextContent(
+      '今天已寄 1 封 · 客戶 1 · 員工 0 · 失敗 1 封',
+    );
+    expect(within(rowOf('乙')).getByText(/寄送失敗：收件人沒有 email/)).toBeInTheDocument();
+    expect(within(rowOf('甲')).queryByText(/寄送失敗/)).not.toBeInTheDocument();
   });
 });

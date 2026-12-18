@@ -31,15 +31,14 @@
     "axios": "^1.19.0",
     "dayjs": "^1.11.21",
     "i18next": "^26.3.6",
-    "leaflet": "1.9.4",
     "nprogress": "0.2.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-i18next": "^17.0.11",
-    "react-leaflet": "4.2.1",
     "react-router-dom": "^7.18.2",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz",
-    "zustand": "^5.0.14"
+    "zustand": "^5.0.14",
+    "@vis.gl/react-google-maps": "^1.5.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

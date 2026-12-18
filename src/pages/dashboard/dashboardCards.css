@@ -1,21 +1,34 @@
+.dash-chip-track {
+  display: flex;
+  gap: 2px;
+  background: #f0f0f0;
+  border-radius: 999px;
+  padding: 3px;
+  margin-bottom: 10px;
+}
 .dash-chip {
+  flex: 1;
   border: 0;
   cursor: pointer;
-  padding: 3px 12px;
-  border-radius: 14px;
+  padding: 6px 0;
+  border-radius: 999px;
   font-size: 13px;
-  background: #f0f0f0;
+  background: transparent;
   color: #262626;
-  transition: background 0.15s;
+  transition:
+    background 0.15s,
+    color 0.15s;
 }
 .dash-chip:hover {
-  background: #e4e4e4;
+  background: rgba(0, 0, 0, 0.06);
 }
 .dash-chip:active {
-  background: #d0d0d0;
+  background: rgba(0, 0, 0, 0.1);
 }
-.dash-chip[aria-pressed='true'] {
-  background: #262626;
+/* 選中的分頁：系統主色（src/styles/tokens.ts 的 primary）＋白字 */
+.dash-chip[aria-pressed='true'],
+.dash-chip[aria-pressed='true']:hover {
+  background: #005eb8;
   color: #fff;
 }
 .dash-row {
@@ -34,6 +47,9 @@
   height: 24px;
   border-radius: 50%;
   color: #595959;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
 .dash-nav-btn:hover {
   background: #f0f0f0;
@@ -93,6 +109,9 @@
   flex: 1;
   height: 1px;
   background: #f0f0f0;
+}
+.dash-date-meta {
+  color: #bfbfbf;
 }
 .dash-today-tag {
   padding: 0 6px;
@@ -226,6 +245,22 @@
 .dash-item:hover {
   background: #fafafa;
 }
+/* 個人任務列：窄螢幕改直式排列，時間從左側方塊改成上方小標籤，避免被壓縮擠成多餘換行 */
+@media (max-width: 480px) {
+  .dash-item--task .dash-d1--task {
+    flex-wrap: nowrap;
+  }
+  .dash-item--task .dash-d1-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+  }
+  .dash-item--task .dash-ctag {
+    flex: none;
+  }
+}
+
 .dash-block {
   flex: none;
   width: 56px;
@@ -306,14 +341,23 @@
   padding: 9px 8px;
   border: 0;
   background: #fafafa;
+  border-radius: 6px;
   cursor: pointer;
   font-size: 13px;
   color: #262626;
   text-align: left;
 }
+/* 展開的日期底色深一點，收合的維持淺灰 */
+.dash-group:hover {
+  background: #ebebeb;
+}
+.dash-group[aria-expanded='true'] {
+  background: #f0f0f0;
+  font-weight: 500;
+}
 .dash-group-sub {
   font-size: 12px;
-  color: #8c8c8c;
+  color: #595959;
 }
 .dash-group-count {
   margin-left: auto;
@@ -358,10 +402,125 @@
 }
 
 /* 通知卡片頂部摘要列 */
+/* 發送紀錄的今日摘要：放在分頁上方，只是一行說明，不加底色 */
+.dash-mail-summary {
+  margin: -4px 0 10px 2px;
+  font-size: 12px;
+  color: #8c8c8c;
+}
 .dash-summary {
   padding: 8px 12px;
   font-size: 12px;
   color: #595959;
   background: #fafafa;
   border-radius: 8px;
+}
+
+/* 發送紀錄：一封信一列，點開在下方列出信裡的任務 */
+.dash-mail-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 11px 4px;
+  border: 0;
+  background: transparent;
+  cursor: pointer;
+  text-align: left;
+  border-radius: 8px;
+}
+.dash-mail-head:hover {
+  background: #fafafa;
+}
+.dash-mail-kind {
+  gap: 4px;
+  font-size: 20px;
+  line-height: 1;
+  color: #595959;
+  background: #f5f5f5;
+}
+.dash-mail-kind-text {
+  font-size: 12px;
+}
+.dash-mail-count {
+  flex: none;
+  align-self: center;
+  font-size: 12px;
+  line-height: 22px;
+  color: #595959;
+  white-space: nowrap;
+}
+.dash-mail-fail {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+}
+.dash-mail-fail,
+.dash-mail-fail-text {
+  color: #b4483f;
+}
+/* 目錄樹：豎線對齊收件人圖示的中央，信裡的任務都在豎線右側，文字對齊收件人名稱 */
+.dash-mail-detail {
+  margin: 0 4px 10px 32px;
+  padding: 2px 0 2px 39px;
+  border-left: 1px solid #d9d9d9;
+}
+.dash-mail-task {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 6px 0;
+  font-size: 13px;
+  color: #262626;
+}
+.dash-mail-task .dash-cat {
+  flex: none;
+}
+.dash-mail-task-body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+.dash-mail-task-contents {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.dash-mail-task-when {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+/* 收件人名稱，異動數量接在名稱後面；名稱換行時數量跟在最後一行 */
+.dash-mail-title {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 24px;
+  color: #262626;
+}
+.dash-mail-actions {
+  display: inline-flex;
+  gap: 6px;
+  vertical-align: middle;
+}
+@media (max-width: 480px) {
+  .dash-mail-detail {
+    padding-left: 14px;
+  }
+}
+
+/* 可展開的提示：接在「N 項任務」「共 N 封」後面的淡灰小箭頭，展開時轉向下 */
+.dash-chevron {
+  margin-left: 4px;
+  font-size: 10px;
+  color: #8c8c8c;
+  transition: transform 0.15s ease;
+}
+[aria-expanded='true'] .dash-chevron {
+  transform: rotate(90deg);
+}
+.dash-mail-head:hover .dash-chevron,
+.dash-group:hover .dash-chevron {
+  color: #262626;
 }

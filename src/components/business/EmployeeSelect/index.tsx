@@ -1,20 +1,25 @@
 /**
  * EmployeeSelect 元件
  *
- * 業務用途：於任務表單中提供員工指派選擇介面，支援依「地區」、「班別」與「證照」
+ * 業務用途：於任務表單中提供員工指派選擇介面，支援依「轄區」與「證照」
  * 篩選員工，並以按鈕（CheckableTag）呈現員工姓名與工號供點選。
+ * 轄區名稱已包含班別（北早、桃竹晚…），所以不另外提供班別篩選；選項來自資料庫的轄區範圍。
  * 點選後即加入/移除指派名單；若所選員工有休假或證照不符，將於送出時由警示引擎觸發警示。
  */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Select, Tag, Space, Tooltip } from 'antd';
+import type { SelectProps } from 'antd';
 import EmploymentTag from '@/components/business/EmploymentTag';
 import { StarFilled, WarningFilled } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import type { Employee } from '@/types/employee';
 import type { LicenseType } from '@/types/alert';
 import { LICENSE_TYPE_MAP } from '@/constants/licenseTypes';
-import { AREA_OPTIONS, EMPLOYEE_SHIFT_OPTIONS } from '@/constants/groups';
+import { AREA_OPTIONS } from '@/constants/groups';
 import { useEmployeeList } from '@/queries/useEmployeeQueries';
+import { useRegionAreas } from '@/queries/useRegionQueries';
+import { isRealApi } from '@/utils/dataSource';
+import { toRegionOptions } from '@/utils/regionOptions';
 import { ASSIGNABLE_POSITIONS } from '@/constants/positions';
 
 export interface EmployeeSelectProps {
@@ -23,16 +28,27 @@ export interface EmployeeSelectProps {
   date?: string;
   requiredLicenses?: LicenseType[];
   disabled?: boolean;
+  /** 任務選的轄區 id：改變時，轄區篩選自動跟著切換（之後仍可自己改，不會影響任務的轄區） */
+  taskRegion?: string;
 }
 
 export interface EmployeeSelectFilters {
-  area?: string;
-  shift?: string;
+  /** 轄區 id（模擬資料模式為舊的地區名稱） */
+  region?: string;
   licenseType?: LicenseType;
 }
 
+const isQualified = (employee: Employee, required: LicenseType[]) =>
+  required.every((lic) => employee.licenses.includes(lic));
+
+/** 符合客戶要求證照的排前面，同一類維持原本的順序；客戶沒有要求證照時不變 */
+const qualifiedFirst = (list: Employee[], required: LicenseType[]): Employee[] => [
+  ...list.filter((emp) => isQualified(emp, required)),
+  ...list.filter((emp) => !isQualified(emp, required)),
+];
+
 /**
- * 員工選擇器 - 按鈕式指派，支援「地區」、「班別」與「證照」篩選
+ * 員工選擇器 - 按鈕式指派，支援「轄區」與「證照」篩選
  */
 const EmployeeSelect: React.FC<EmployeeSelectProps> = ({
   value = [],
@@ -40,16 +56,20 @@ const EmployeeSelect: React.FC<EmployeeSelectProps> = ({
   date,
   requiredLicenses = [],
   disabled = false,
+  taskRegion,
 }) => {
   const { t } = useTranslation();
-  const [filters, setFilters] = useState<EmployeeSelectFilters>({});
+  const [filters, setFilters] = useState<EmployeeSelectFilters>({ region: taskRegion });
 
-  // 取得全部員工清單
-  const { data: employeeData, isLoading } = useEmployeeList({
-    page: 1,
-    pageSize: 500,
-    license: filters.licenseType,
-  });
+  useEffect(() => {
+    setFilters((prev) => (prev.region === taskRegion ? prev : { ...prev, region: taskRegion }));
+  }, [taskRegion]);
+
+  const { data: regionData, isLoading: regionsLoading } = useRegionAreas();
+
+  // 一次取得完整名單（API 層會自動抓完所有分頁），轄區與證照在前端篩選：
+  // 切換轄區不用等待，已選但不符合篩選的人也找得到資料可以顯示
+  const { data: employeeData, isLoading } = useEmployeeList({ page: 1, pageSize: 500 });
 
   const employees: Employee[] = useMemo(() => {
     const list = employeeData?.list ?? [];
@@ -68,48 +88,24 @@ const EmployeeSelect: React.FC<EmployeeSelectProps> = ({
 
   // 判斷該員工是否持有客戶要求之證照
   const hasRequiredLicenses = (employee: Employee): boolean => {
-    if (requiredLicenses.length === 0) return false;
-    return requiredLicenses.every((lic) => employee.licenses.includes(lic));
+    return requiredLicenses.length > 0 && isQualified(employee, requiredLicenses);
   };
 
-  // 地區選項（台北、新竹、台南、台中）
-  const areaOptions = useMemo(() => {
-    const map: Record<string, string> = {
-      台北: t('employee.areas.taipei'),
-      新竹: t('employee.areas.hsinchu'),
-      台中: t('employee.areas.taichung'),
-      台南: t('employee.areas.tainan'),
-    };
-    return AREA_OPTIONS.map((opt) => ({
-      label: map[String(opt.value)] ?? opt.label,
-      value: opt.value,
-    }));
-  }, [t]);
+  // 轄區選項：真後端讀資料庫；模擬資料的員工沒有轄區 id，維持舊的四個地區
+  const regionOptions = useMemo<NonNullable<SelectProps['options']>>(
+    () => (isRealApi ? toRegionOptions(regionData) : [...AREA_OPTIONS]),
+    [regionData],
+  );
 
-  // 班別選項（早班、晚班）
-  const shiftOptions = useMemo(() => {
-    const map: Record<string, string> = {
-      早班: t('task.shifts.morning'),
-      午班: t('task.shifts.afternoon'),
-      晚班: t('task.shifts.evening'),
-      大夜班: t('task.shifts.night'),
-    };
-    return EMPLOYEE_SHIFT_OPTIONS.map((opt) => ({
-      label: map[String(opt.value)] ?? opt.label,
-      value: opt.value,
-    }));
-  }, [t]);
-
-  // 依「地區」、「班別」與「證照」篩選出的員工列表
+  // 依「轄區」與「證照」篩選出的員工列表
   const filteredEmployees = useMemo(() => {
     let result = employees;
 
-    if (filters.area) {
-      result = result.filter((emp) => emp.area === filters.area);
-    }
-
-    if (filters.shift) {
-      result = result.filter((emp) => emp.shift === filters.shift);
+    const { region } = filters;
+    if (region) {
+      result = result.filter((emp) =>
+        isRealApi ? emp.groupId === region || emp.groupIds?.includes(region) : emp.area === region,
+      );
     }
 
     if (filters.licenseType) {
@@ -118,6 +114,27 @@ const EmployeeSelect: React.FC<EmployeeSelectProps> = ({
 
     return result;
   }, [employees, filters]);
+
+  // 已選的人固定在最前面，換了篩選也看得到、可以取消。
+  // 順序只在切換篩選時重排：點選當下不移動位置，避免按鈕跳動而點錯人
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const [pinnedIds, setPinnedIds] = useState<string[]>(value);
+  useEffect(() => setPinnedIds(valueRef.current), [filters]);
+
+  const displayedEmployees = useMemo(() => {
+    const matched = new Set(filteredEmployees.map((emp) => emp.id));
+    const hiddenSelected = value.filter((id) => !matched.has(id));
+    const front = new Set([...pinnedIds, ...hiddenSelected]);
+    const byId = new Map((employeeData?.list ?? []).map((emp) => [emp.id, emp]));
+    return [
+      ...[...front].flatMap((id) => byId.get(id) ?? []),
+      ...qualifiedFirst(
+        filteredEmployees.filter((emp) => !front.has(emp.id)),
+        requiredLicenses,
+      ),
+    ];
+  }, [filteredEmployees, pinnedIds, value, employeeData, requiredLicenses]);
 
   // 切換員工選取狀態
   const handleToggle = (employee: Employee, checked: boolean) => {
@@ -144,27 +161,20 @@ const EmployeeSelect: React.FC<EmployeeSelectProps> = ({
 
   return (
     <Space direction="vertical" style={{ width: '100%' }} size="small">
-      {/* 篩選列：地區 ＆ 班別 ＆ 證照 */}
+      {/* 篩選列：轄區 ＆ 證照 */}
       <Space wrap size="small" style={{ width: '100%', marginBottom: 4 }}>
         <Select
-          placeholder="地區"
+          placeholder={t('employee.region')}
           allowClear
+          showSearch
+          optionFilterProp="label"
           disabled={disabled}
-          style={{ width: 110 }}
-          value={filters.area}
-          onChange={(val) => setFilters((prev) => ({ ...prev, area: val }))}
-          options={areaOptions}
-          aria-label="篩選地區"
-        />
-        <Select
-          placeholder="班別"
-          allowClear
-          disabled={disabled}
-          style={{ width: 110 }}
-          value={filters.shift}
-          onChange={(val) => setFilters((prev) => ({ ...prev, shift: val }))}
-          options={shiftOptions}
-          aria-label="篩選班別"
+          loading={isRealApi && regionsLoading}
+          style={{ width: 140 }}
+          value={filters.region}
+          onChange={(val) => setFilters((prev) => ({ ...prev, region: val }))}
+          options={regionOptions}
+          aria-label={t('employee.filterRegion')}
         />
         <Select
           placeholder="證照"
@@ -197,10 +207,10 @@ const EmployeeSelect: React.FC<EmployeeSelectProps> = ({
         }}
       >
         {isLoading && <span>{t('common.loading')}</span>}
-        {!isLoading && filteredEmployees.length === 0 && (
+        {!isLoading && displayedEmployees.length === 0 && (
           <span style={{ color: '#8c8c8c' }}>{t('employee.noMatchingEmployees')}</span>
         )}
-        {filteredEmployees.map((employee) => {
+        {displayedEmployees.map((employee) => {
           const onLeave = isOnLeave(employee);
           const qualified = hasRequiredLicenses(employee);
           const unqualified = requiredLicenses.length > 0 && !qualified;

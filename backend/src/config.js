@@ -14,6 +14,19 @@ export const config = {
   frontendUrl: (process.env.FRONTEND_URL || 'http://localhost:5173').replace(/\/+$/, ''),
   resetTokenTtlMin: Number(process.env.RESET_TOKEN_TTL_MIN || 30),
   resetRequestIntervalSec: Number(process.env.RESET_REQUEST_INTERVAL_SEC || 300),
+  // 客戶地址定位（Google Geocoding）。金鑰只放後端，並限制成後端伺服器的 IP；沒設定時不會呼叫 Google，客戶座標維持「待定位」。
+  googleGeocodingKey: process.env.GOOGLE_GEOCODING_API_KEY || '',
+  // 每月用量上限（Google 每月前 10,000 次免費，預設留一些緩衝）。Geocoding 在後端計數；地圖載入由前端載入前向後端登記
+  geocodeMonthlyLimit: Number(process.env.GEOCODE_MONTHLY_LIMIT || 9000),
+  mapLoadMonthlyLimit: Number(process.env.MAP_LOAD_MONTHLY_LIMIT || 9000),
+  // 排程重新查詢最多只用到上限的這個比例，其餘留給「新增／修改客戶地址」即時查詢
+  geocodeRefreshShare: Number(process.env.GEOCODE_REFRESH_SHARE || 0.7),
+  // Google 條款：經緯度最多暫存 30 天；到期前幾天開始重新查詢
+  geocodeTtlDays: Number(process.env.GEOCODE_TTL_DAYS || 30),
+  geocodeRefreshAheadDays: Number(process.env.GEOCODE_REFRESH_AHEAD_DAYS || 5),
+  // 排程開關與間隔（小時）；單機執行，多台後端同時跑時請只開其中一台
+  geocodeJobEnabled: process.env.GEOCODE_JOB_ENABLED !== 'false',
+  geocodeJobIntervalHours: Number(process.env.GEOCODE_JOB_INTERVAL_HOURS || 6),
   // 寄信（SMTP）。沒設定 SMTP_HOST 時不會真的寄，只把信件內容印在後端終端機（開發用）
   smtp: {
     host: process.env.SMTP_HOST || '',

@@ -91,9 +91,9 @@ export const copySchedule = async (user, raw) => {
     const created = [];
     for (const row of active) {
       const ins = await q(`INSERT INTO tasks (customer_id, task_type, status, alert_status, task_date, time_mode, start_time, end_time,
-          is_overnight, time_remark, headcount, shift_id, route, other_content_note, remarks, report_types, report_notes, created_by)
+          is_overnight, time_remark, headcount, shift_id, region_id, route, other_content_note, remarks, report_types, report_notes, created_by)
         SELECT customer_id, task_type, 'UNSCHEDULED', 'CLEAN', task_date + $2::int, time_mode, start_time, end_time,
-          is_overnight, time_remark, headcount, shift_id, route, other_content_note, remarks, report_types, report_notes, $3::bigint
+          is_overnight, time_remark, headcount, shift_id, region_id, route, other_content_note, remarks, report_types, report_notes, $3::bigint
         FROM tasks WHERE id = $1::bigint RETURNING id`, [row.id, p.offsetDays, by]);
       const id = ins.rows[0].id;
       await q('INSERT INTO task_contents (task_id, content_id) SELECT $2::bigint, content_id FROM task_contents WHERE task_id = $1::bigint', [row.id, id]);
@@ -113,7 +113,7 @@ export const copySchedule = async (user, raw) => {
   if (newIds.created.length) {
     const rows = await query(`${BASE_SELECT} WHERE t.id = ANY($1::bigint[]) ORDER BY t.task_date, t.start_time NULLS FIRST, t.id`, [newIds.created]);
     const rel = await loadRelations(rows.rows);
-    tasks = rows.rows.map((r) => mapTask(r, { contents: rel.contents.get(r.id) || [], assignees: [], series: null }));
+    tasks = rows.rows.map((r) => mapTask(r, { contents: rel.contents.get(r.id) || [], assignees: [], series: null, region: rel.regions.get(String(r.id)) }));
   }
   return { copiedCount: newIds.created.length, skippedCount: newIds.skipped, tasks };
 };

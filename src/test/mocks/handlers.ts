@@ -2424,7 +2424,7 @@ const buildNewTask = (data: TaskFormData): Task => {
     timeMode: data.timeMode,
     timeRemark: data.timeRemark,
     headcount: data.headcount,
-    shift: data.shift,
+    shift: data.shift ?? '早班',
     route: data.route,
     contents: data.contents,
     otherContentNote: data.otherContentNote,
@@ -2838,7 +2838,18 @@ const mockNotifications: DashboardNotification[] = [
     senderName: 'Demo 主任',
     senderRole: 'LEADER',
     createdAt: '2026-08-18T08:30:00+08:00',
-    payload: { kind: 'SEND_LOG', action: 'CREATED', taskDate: '2026-08-18', taskTime: '0830' },
+    payload: {
+      kind: 'SEND_LOG',
+      tasks: [
+        {
+          action: 'CREATED',
+          taskDate: '2026-08-18',
+          taskTime: '0830',
+          groupName: '星耀科技',
+          branchName: '內湖三期辦公室',
+        },
+      ],
+    },
   },
   {
     id: 'notif-002',
@@ -2860,7 +2871,18 @@ const mockNotifications: DashboardNotification[] = [
     senderName: 'Demo 主任',
     senderRole: 'LEADER',
     createdAt: '2026-08-18T08:35:00+08:00',
-    payload: { kind: 'SEND_LOG', action: 'CREATED', taskDate: '2026-08-18', taskTime: '1330' },
+    payload: {
+      kind: 'SEND_LOG',
+      tasks: [
+        {
+          action: 'CREATED',
+          taskDate: '2026-08-18',
+          taskTime: '1330',
+          groupName: '鼎泰美食王國',
+          branchName: '台北101旗艦店',
+        },
+      ],
+    },
   },
   {
     id: 'notif-003',
@@ -2884,7 +2906,18 @@ const mockNotifications: DashboardNotification[] = [
     senderName: 'Demo 副理',
     senderRole: 'MANAGER',
     createdAt: '2026-08-17T15:20:00+08:00',
-    payload: { kind: 'SEND_LOG', action: 'CREATED', taskDate: '2026-08-17', taskTime: '1000' },
+    payload: {
+      kind: 'SEND_LOG',
+      tasks: [
+        {
+          action: 'CREATED',
+          taskDate: '2026-08-17',
+          taskTime: '1000',
+          groupName: '陽光連鎖餐飲',
+          branchName: '台中西屯門市',
+        },
+      ],
+    },
   },
   {
     id: 'notif-004',
@@ -2907,7 +2940,18 @@ const mockNotifications: DashboardNotification[] = [
     senderName: 'Demo 副理',
     senderRole: 'MANAGER',
     createdAt: '2026-08-17T11:00:00+08:00',
-    payload: { kind: 'SEND_LOG', action: 'CREATED', taskDate: '2026-08-17', taskTime: '1400' },
+    payload: {
+      kind: 'SEND_LOG',
+      tasks: [
+        {
+          action: 'CREATED',
+          taskDate: '2026-08-17',
+          taskTime: '1400',
+          groupName: '遠東生技園區',
+          branchName: '台南南科生醫館',
+        },
+      ],
+    },
   },
   {
     id: 'notif-005',
@@ -2931,7 +2975,18 @@ const mockNotifications: DashboardNotification[] = [
     senderName: 'Demo 管理員',
     senderRole: 'ADMIN',
     createdAt: '2026-08-16T14:10:00+08:00',
-    payload: { kind: 'SEND_LOG', action: 'CREATED', taskDate: '2026-08-16', taskTime: '0900' },
+    payload: {
+      kind: 'SEND_LOG',
+      tasks: [
+        {
+          action: 'CREATED',
+          taskDate: '2026-08-16',
+          taskTime: '0900',
+          groupName: '晶圓精密工業',
+          branchName: '竹科總部一廠',
+        },
+      ],
+    },
   },
   {
     id: 'notif-demo-1',
@@ -2946,7 +3001,18 @@ const mockNotifications: DashboardNotification[] = [
     senderName: 'Demo 主任',
     senderRole: 'LEADER',
     createdAt: '2026-08-18T08:00:00+08:00',
-    payload: { kind: 'SEND_LOG', action: 'CREATED', taskDate: '2026-08-18', taskTime: '0900' },
+    payload: {
+      kind: 'SEND_LOG',
+      tasks: [
+        {
+          action: 'CREATED',
+          taskDate: '2026-08-18',
+          taskTime: '0900',
+          groupName: '鼎泰美食王國',
+          branchName: '台北信義旗艦店',
+        },
+      ],
+    },
   },
   {
     id: 'notif-demo-2',

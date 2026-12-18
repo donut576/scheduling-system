@@ -4,7 +4,7 @@ import { requirePermission } from '../middleware/permission.js';
 import { asyncHandler } from '../utils/asyncHandler.js';
 import { ok } from '../utils/response.js';
 import { listCustomers, listCustomerGroups } from '../services/customers.js';
-import { createCustomer, updateCustomer, disableCustomer } from '../services/customerWrite.js';
+import { createCustomer, updateCustomer, disableCustomer, retryGeocode } from '../services/customerWrite.js';
 
 export const customersRouter = Router();
 
@@ -22,3 +22,6 @@ customersRouter.patch('/customers/:id', requireAuth, requirePermission('customer
 
 customersRouter.delete('/customers/:id', requireAuth, requirePermission('customer:delete'),
   asyncHandler(async (req, res) => ok(res, await disableCustomer(req.user, req.params.id), '客戶已停用')));
+
+customersRouter.post('/customers/:id/geocode', requireAuth, requirePermission('customer:edit'),
+  asyncHandler(async (req, res) => ok(res, await retryGeocode(req.user, req.params.id), '已重新定位')));

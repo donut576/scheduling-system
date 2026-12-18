@@ -3,7 +3,7 @@ import { Modal, Form, Input, Space, Alert, message } from 'antd';
 import { PlusCircleOutlined } from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import { useCreateCustomer, useCustomerGroups } from '@/queries/useCustomerQueries';
-import CityDistrictFields, { AddressHint } from '@/components/business/CityDistrictFields';
+import AddressField from '@/components/business/CityDistrictFields';
 import { checkCustomerDuplicate } from '@/utils/customerValidation';
 import type { Customer } from '@/types/customer';
 
@@ -21,8 +21,6 @@ export interface QuickCreateCustomerModalProps {
 interface QuickCreateFormValues {
   groupName: string;
   branchName: string;
-  city?: string;
-  district?: string;
   address: string;
   contactName?: string;
   contactPhone?: string;
@@ -68,8 +66,6 @@ export const QuickCreateCustomerModal: React.FC<QuickCreateCustomerModalProps> =
     groupId?: string;
     groupName: string;
     branchName: string;
-    city?: string;
-    district?: string;
     address: string;
     contactName: string;
     contactPhone: string;
@@ -94,8 +90,6 @@ export const QuickCreateCustomerModal: React.FC<QuickCreateCustomerModalProps> =
         groupId: !isNewGroup ? initialGroupId : undefined,
         groupName: values.groupName.trim(),
         branchName: (values.branchName ?? '').trim(),
-        city: values.city || undefined,
-        district: values.district || undefined,
         address: values.address.trim(),
         contactName: values.contactName?.trim() || '現場負責人',
         contactPhone: values.contactPhone?.trim() || '02-23456789',
@@ -195,16 +189,12 @@ export const QuickCreateCustomerModal: React.FC<QuickCreateCustomerModalProps> =
           <Input placeholder="請輸入分店名稱" data-testid="quick-create-branch-name" />
         </Form.Item>
 
-        <CityDistrictFields />
-
-        <Form.Item
-          name="address"
+        <AddressField
           label={t('customer.address')}
-          rules={[{ required: true, message: '請輸入地址' }]}
-          extra={<AddressHint />}
-        >
-          <Input placeholder="請輸入地址" data-testid="quick-create-address" />
-        </Form.Item>
+          requiredMessage="請輸入地址"
+          placeholder="請填完整地址（含縣市、行政區）"
+          data-testid="quick-create-address"
+        />
 
         <Form.Item name="contactName" label={t('customer.contactName')}>
           <Input placeholder="選填" data-testid="quick-create-contact-name" />

@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import { Drawer, Layout } from 'antd';
 import { Outlet } from 'react-router-dom';
 import { useAppStore } from '@/stores/useAppStore';
+import { useDictStore } from '@/stores/useDictStore';
 import SideMenu from './SideMenu';
 import AppHeader from './AppHeader';
 import MapFloatingButton from './MapFloatingButton';
@@ -19,6 +20,12 @@ const { Content } = Layout;
  */
 const MainLayout: React.FC = () => {
   const { sidebarCollapsed, setSidebarCollapsed } = useAppStore();
+  const loadDict = useDictStore((state) => state.loadDict);
+
+  // 進入系統（已登入）時，從後端載入班別等下拉選單選項
+  useEffect(() => {
+    void loadDict();
+  }, [loadDict]);
 
   // 元件掛載時預設收合側邊選單，避免進入頁面時 Drawer 自動展開
   useEffect(() => {

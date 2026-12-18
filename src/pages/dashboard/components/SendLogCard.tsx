@@ -1,39 +1,28 @@
 /**
- * 「近期通知發送紀錄」卡片（主任／副理／管理員）。
- * 第四種列表：依「寄出日」分組（最新一天展開，其餘收合，標題列顯示各類別封數）；
- * 列內：任務日期塊 + 名稱 + 類別（中性灰）／新增修改取消 + 任務時間；寄出時間在右上。
- * 頂部摘要列顯示今天寄出封數；上方可篩選 全部／客戶／員工。
- * 證照到期通知是系統寄給主任的，不算「發送紀錄」，這裡不顯示。
- * 主任只看自己寄出的信；副理／管理員看全部。
+ * 「近期通知發送紀錄」卡片（主任／副理／管理員）：只追蹤信件，一封信一列。
+ * 依「寄出日」分組，日期用分隔線隔開（與個人任務相同，不收合）；點一列直接展開信裡的每個任務，
+ * 任務排在收件人圖示下方的豎線右側（像目錄樹），右側數字後面有淡灰的小箭頭（展開時轉向下），提示可以點開。
+ * 列內：收件人類別圖示 + 收件人 + 各異動類型的任務數（圖示＋數字）；右側是展開箭頭（任務數看異動標籤）；寄送失敗用紅字寫原因。
+ * 當天的信都在同一時間寄出時，時間放在日期標題列；有不同時間（例如副理、管理員看到多位主任的信）則放在展開的明細。
+ * 站內通知、證照到期通知不算「發送紀錄」，這裡不顯示。主任看自己負責群組的信；副理／管理員看全部。
  */
 import React, { useMemo, useState } from 'react';
 import { Card, Empty, Space } from 'antd';
 import {
-  ClockCircleOutlined,
-  DownOutlined,
-  MailOutlined,
-  RightOutlined,
+  ExclamationCircleOutlined,
   SendOutlined,
   ShopOutlined,
   UserOutlined,
+  RightOutlined,
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useNotificationList } from '@/queries/useNotificationQueries';
 import { useUserStore } from '@/stores/useUserStore';
-import type { DashboardNotification, SendLogPayload } from '../dashboardTypes';
-import {
-  CatPill,
-  DateBlock,
-  DetailModal,
-  DetailSection,
-  IconBlock,
-  InfoTile,
-  Pill,
-  TimeText,
-} from '../shared';
-import { ACTION_META, timeText } from '../sharedUtils';
-
-const GRAY = '#595959';
+import type { DashboardNotification, SendLogPayload, SendLogTask } from '../dashboardTypes';
+import { CatPill, ContentTag, TimeText } from '../shared';
+import { ACTION_META, timeText, type TaskAction } from '../sharedUtils';
+import { isRealApi } from '@/utils/dataSource';
+import '../dashboardCards.css';
 
 /** 寄出時間 → Asia/Taipei 的 YYYY-MM-DD／HH:mm */
 const sentDay = (iso: string) =>
@@ -58,13 +47,12 @@ const FILTERS: { value: Filter; label: string }[] = [
   { value: 'CUSTOMER', label: '客戶' },
   { value: 'EMPLOYEE', label: '員工' },
 ];
-const SHORT: Record<string, string> = { CUSTOMER: '客戶', EMPLOYEE: '員工' };
 
 type LogKind = 'CUSTOMER' | 'EMPLOYEE';
 
 const KIND_META: Record<LogKind, { label: string; icon: React.ReactNode }> = {
-  CUSTOMER: { label: '任務・客戶', icon: <ShopOutlined /> },
-  EMPLOYEE: { label: '任務・員工', icon: <UserOutlined /> },
+  CUSTOMER: { label: '客戶', icon: <ShopOutlined /> },
+  EMPLOYEE: { label: '員工', icon: <UserOutlined /> },
 };
 
 const kindOf = (n: DashboardNotification): LogKind | null => {
@@ -84,48 +72,111 @@ export const filterSendLog = (
   list
     .filter((n) => n.isRead === undefined && kindOf(n) !== null)
     .filter((n) => {
-      if (user?.role !== 'LEADER') return true;
+      // 真後端已經依主任負責的群組篩好（同群組的主任都看得到），前端不再篩
+      if (isRealApi || user?.role !== 'LEADER') return true;
       return n.sentBy === user.id;
     })
-    .sort((a, b) => (b.sentAt ?? b.createdAt).localeCompare(a.sentAt ?? a.createdAt));
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 
-const SendLogRow: React.FC<{ n: DashboardNotification; onOpen: () => void }> = ({ n, onOpen }) => {
-  const k = kindOf(n) as LogKind;
-  const p = n.payload?.kind === 'SEND_LOG' ? (n.payload as SendLogPayload) : null;
-  const meta = p ? ACTION_META[p.action] : null;
+const ACTIONS: TaskAction[] = ['CREATED', 'UPDATED', 'CANCELED'];
+
+const payloadOf = (n: DashboardNotification): SendLogPayload | null =>
+  n.payload?.kind === 'SEND_LOG' ? n.payload : null;
+const tasksOf = (n: DashboardNotification): SendLogTask[] => payloadOf(n)?.tasks ?? [];
+const failReasonOf = (n: DashboardNotification) => payloadOf(n)?.failReason;
+
+const SendLogRow: React.FC<{
+  n: DashboardNotification;
+  /** 當天的信寄出時間不一致時，在明細裡顯示這封信的時間 */
+  showTime: boolean;
+}> = ({ n, showTime }) => {
+  const [open, setOpen] = useState(false);
+  const kind = kindOf(n) as LogKind;
+  const tasks = tasksOf(n);
+  const failReason = failReasonOf(n);
   return (
-    <div
-      className="dash-item"
-      role="button"
-      tabIndex={0}
-      data-testid="send-log-row"
-      onClick={onOpen}
-      onKeyDown={(e) => e.key === 'Enter' && onOpen()}
-    >
-      {p && meta ? (
-        <DateBlock date={p.taskDate} color={meta.color} />
-      ) : (
-        <IconBlock icon={KIND_META[k].icon} color={GRAY} />
-      )}
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <div className="dash-d1">
-          {p && <span className="dash-d1-time">{timeText(p.taskTime, p.flexible)}</span>}
-          <span>{recipientText(n)}</span>
-        </div>
-        <div className="dash-d2">
-          <CatPill icon={KIND_META[k].icon} color={GRAY}>
-            {KIND_META[k].label}
-          </CatPill>
-          {meta && (
-            <CatPill icon={meta.icon} color={meta.color}>
-              {meta.label}
-            </CatPill>
+    <div className="dash-mail" data-testid="send-log-row">
+      <button
+        type="button"
+        className="dash-mail-head"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span className="dash-block dash-mail-kind">
+          {KIND_META[kind].icon}
+          <span className="dash-mail-kind-text">{KIND_META[kind].label}</span>
+        </span>
+        <span style={{ flex: 1, minWidth: 0 }}>
+          <span className="dash-mail-title">
+            {recipientText(n)}&nbsp;{' '}
+            <span className="dash-mail-actions">
+              {ACTIONS.map((a) => {
+                const count = tasks.filter((t) => t.action === a).length;
+                if (count === 0) return null;
+                const { label, color, icon } = ACTION_META[a];
+                return (
+                  <span
+                    key={a}
+                    role="img"
+                    title={`${label} ${count}`}
+                    aria-label={`${label} ${count}`}
+                  >
+                    <CatPill icon={icon} color={color}>
+                      {count}
+                    </CatPill>
+                  </span>
+                );
+              })}
+            </span>
+          </span>
+          {failReason && (
+            <span className="dash-mail-fail">
+              <ExclamationCircleOutlined /> 寄送失敗：{failReason}
+            </span>
           )}
+        </span>
+        <span className="dash-mail-count" aria-label={`${tasks.length} 項任務`}>
+          <RightOutlined className="dash-chevron" aria-hidden />
+        </span>
+      </button>
+      {open && (
+        <div className="dash-mail-detail" data-testid="send-log-detail">
+          {showTime && !failReason && (
+            <div>
+              <TimeText>{sentHm(n.sentAt ?? n.createdAt)} 寄出</TimeText>
+            </div>
+          )}
+          {tasks.map((t, i) => {
+            const { label, color, icon } = ACTION_META[t.action];
+            return (
+              <div key={`${t.taskId ?? ''}-${i}`} className="dash-mail-task">
+                <CatPill icon={icon} color={color}>
+                  {label}
+                </CatPill>
+                <div className="dash-mail-task-body">
+                  <span className="dash-mail-task-when">
+                    {[dayLabel(t.taskDate), t.shift, timeText(t.taskTime, t.flexible)]
+                      .filter(Boolean)
+                      .join(' ')}
+                  </span>
+                  {/* 寄給客戶的信：收件人就是公司＋分店，不重複列，改列任務內容 */}
+                  {kind === 'CUSTOMER' ? (
+                    <span className="dash-mail-task-contents">
+                      {(t.contents ?? []).map((c) => (
+                        <ContentTag key={c}>{c}</ContentTag>
+                      ))}
+                    </span>
+                  ) : (
+                    <span>
+                      {t.groupName} · {t.branchName}
+                    </span>
+                  )}
+                </div>
+              </div>
+            );
+          })}
         </div>
-      </div>
-      <span style={{ alignSelf: 'flex-start' }}>
-        <TimeText>{sentHm(n.sentAt ?? n.createdAt)}</TimeText>
-      </span>
+      )}
     </div>
   );
 };
@@ -133,34 +184,40 @@ const SendLogRow: React.FC<{ n: DashboardNotification; onOpen: () => void }> = (
 const SendLogCard: React.FC = () => {
   const user = useUserStore((s) => s.user);
   const navigate = useNavigate();
-  const { data } = useNotificationList({ page: 1, pageSize: 50 });
-  const [selected, setSelected] = useState<DashboardNotification | null>(null);
+  const { data } = useNotificationList({ page: 1, pageSize: 100 });
   const [filter, setFilter] = useState<Filter>('ALL');
-  // 手動展開／收合；沒操作過的日期：最新一天展開、其餘收合
-  const [toggled, setToggled] = useState<Record<string, boolean>>({});
 
   const items = useMemo(
-    () => filterSendLog((data?.list ?? []) as DashboardNotification[], user).slice(0, 60),
+    () => filterSendLog((data?.list ?? []) as DashboardNotification[], user),
     [data, user],
   );
 
+  // 先依日期分組，再套用類別篩選：時間的顯示位置看整天的信，切換分頁不會跳動
   const groups = useMemo(() => {
-    const visible = items.filter((n) => filter === 'ALL' || kindOf(n) === filter);
     const m = new Map<string, DashboardNotification[]>();
-    visible.forEach((n) => {
-      const day = sentDay(n.sentAt ?? n.createdAt);
+    items.forEach((n) => {
+      const day = sentDay(n.createdAt);
       m.set(day, [...(m.get(day) ?? []), n]);
     });
-    return Array.from(m.entries()).map(([day, list]) => ({ day, list }));
+    return Array.from(m.entries())
+      .map(([day, all]) => {
+        const times = new Set(all.filter((n) => !failReasonOf(n)).map((n) => sentHm(n.createdAt)));
+        return {
+          day,
+          list: all.filter((n) => filter === 'ALL' || kindOf(n) === filter),
+          mixedTime: times.size > 1,
+          time: times.size === 1 ? [...times][0] : undefined,
+        };
+      })
+      .filter((g) => g.list.length > 0);
   }, [items, filter]);
 
-  const kind = selected ? kindOf(selected) : null;
-
-  // 摘要：今天（Asia/Taipei）寄出幾封、客戶／員工各幾封
+  // 摘要：今天（Asia/Taipei）寄出幾封、客戶／員工各幾封、失敗幾封
   const todayStr = sentDay(new Date().toISOString());
-  const todayItems = items.filter((n) => sentDay(n.sentAt ?? n.createdAt) === todayStr);
-  const todayCustomer = todayItems.filter((n) => kindOf(n) === 'CUSTOMER').length;
-  const todayEmployee = todayItems.filter((n) => kindOf(n) === 'EMPLOYEE').length;
+  const todayItems = items.filter((n) => sentDay(n.createdAt) === todayStr);
+  const todaySent = todayItems.filter((n) => !failReasonOf(n));
+  const todayFailed = todayItems.length - todaySent.length;
+  const todayCustomer = todaySent.filter((n) => kindOf(n) === 'CUSTOMER').length;
 
   return (
     <Card
@@ -181,12 +238,15 @@ const SendLogCard: React.FC = () => {
         <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="沒有發送紀錄" />
       ) : (
         <>
-          <div className="dash-summary" data-testid="send-log-summary">
+          <div className="dash-mail-summary" data-testid="send-log-summary">
             {todayItems.length > 0
-              ? `今天已寄 ${todayItems.length} 封 · 客戶 ${todayCustomer} · 員工 ${todayEmployee}`
+              ? `今天已寄 ${todaySent.length} 封 · 客戶 ${todayCustomer} · 員工 ${todaySent.length - todayCustomer}`
               : '今天尚未寄出'}
+            {todayFailed > 0 && (
+              <span className="dash-mail-fail-text"> · 失敗 {todayFailed} 封</span>
+            )}
           </div>
-          <div style={{ display: 'flex', gap: 6, margin: '10px 0 8px' }}>
+          <div className="dash-chip-track">
             {FILTERS.map((f) => (
               <button
                 key={f.value}
@@ -200,96 +260,24 @@ const SendLogCard: React.FC = () => {
             ))}
           </div>
           <div className="dash-scroll" data-testid="send-log-list">
-            {groups.map((g, i) => {
-              const open = toggled[g.day] ?? i === 0;
-              const counts = (['CUSTOMER', 'EMPLOYEE'] as LogKind[])
-                .map((kd) => [kd, g.list.filter((n) => kindOf(n) === kd).length] as const)
-                .filter(([, c]) => c > 0)
-                .map(([kd, c]) => `${SHORT[kd]} ${c}`)
-                .join(' · ');
-              return (
-                <div key={g.day} data-testid="send-log-group">
-                  <button
-                    type="button"
-                    className="dash-group"
-                    aria-expanded={open}
-                    onClick={() => setToggled((t) => ({ ...t, [g.day]: !open }))}
-                  >
-                    {open ? <DownOutlined /> : <RightOutlined />}
-                    {dayLabel(g.day)}
-                    {!open && <span className="dash-group-sub">{counts}</span>}
-                    <span className="dash-group-count">共 {g.list.length} 封</span>
-                  </button>
-                  {open &&
-                    g.list.map((n) => (
-                      <SendLogRow key={n.id} n={n} onOpen={() => setSelected(n)} />
-                    ))}
+            {groups.map((g) => (
+              <div key={g.day} data-testid="send-log-group">
+                {/* 與「個人任務」同樣的日期分隔：日期＋細線，不收合 */}
+                <div className="dash-date">
+                  {dayLabel(g.day)}
+                  {g.day === todayStr && <span className="dash-today-tag">今天</span>}
+                  <span className="dash-date-meta">
+                    {g.time ? `${g.time} 寄出 · ` : ''}
+                    {g.list.length} 封
+                  </span>
                 </div>
-              );
-            })}
+                {g.list.map((n) => (
+                  <SendLogRow key={n.id} n={n} showTime={g.mixedTime} />
+                ))}
+              </div>
+            ))}
           </div>
         </>
-      )}
-      {selected && kind && (
-        <DetailModal
-          accent="#595959"
-          kicker="通知發送詳情"
-          title={selected.subject}
-          chips={
-            <>
-              <Pill icon={KIND_META[kind].icon}>{KIND_META[kind].label}</Pill>
-              {selected.payload?.kind === 'SEND_LOG' && (
-                <CatPill
-                  icon={ACTION_META[selected.payload.action].icon}
-                  color={ACTION_META[selected.payload.action].color}
-                >
-                  {ACTION_META[selected.payload.action].label}
-                </CatPill>
-              )}
-            </>
-          }
-          tiles={
-            <>
-              <InfoTile
-                icon={<ClockCircleOutlined />}
-                label="發送時間"
-                value={new Date(selected.sentAt ?? selected.createdAt).toLocaleString('zh-TW', {
-                  hour12: false,
-                  timeZone: 'Asia/Taipei',
-                })}
-                accent="#595959"
-              />
-              <InfoTile
-                icon={<UserOutlined />}
-                label="寄件人"
-                value={selected.senderName ?? '系統'}
-                accent="#595959"
-              />
-            </>
-          }
-          onClose={() => setSelected(null)}
-        >
-          <DetailSection
-            icon={kind === 'CUSTOMER' ? <ShopOutlined /> : <UserOutlined />}
-            label="收件對象"
-          >
-            {recipientText(selected)}
-          </DetailSection>
-          <DetailSection icon={<MailOutlined />} label="郵件內文">
-            <div
-              style={{
-                whiteSpace: 'pre-wrap',
-                background: '#fafafa',
-                border: '1px solid #f0f0f0',
-                borderRadius: 8,
-                padding: '10px 12px',
-                marginTop: 4,
-              }}
-            >
-              {selected.content}
-            </div>
-          </DetailSection>
-        </DetailModal>
       )}
     </Card>
   );

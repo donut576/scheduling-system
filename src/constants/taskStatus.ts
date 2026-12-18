@@ -36,6 +36,7 @@ export const TASK_CONTENT_OPTIONS: SelectOption[] = [
   { label: 'P', value: 'P' },
   { label: 'R', value: 'R' },
   { label: 'S', value: 'S' },
+  { label: 'NCS', value: 'NCS' },
   { label: '白蟻', value: 'TERMITE' },
   { label: '火蟻', value: 'FIRE_ANT' },
   { label: '臭蟲', value: 'BED_BUG' },
@@ -49,6 +50,7 @@ export const TASK_CONTENT_LABEL_MAP: Record<string, string> = {
   P: 'P',
   R: 'R',
   S: 'S',
+  NCS: 'NCS',
   TERMITE: '白蟻',
   FIRE_ANT: '火蟻',
   BED_BUG: '臭蟲',
@@ -93,3 +95,8 @@ export const ROUTE_OPTIONS: SelectOption[] = [
   { label: '第七路', value: '第七路' },
   { label: '第八路', value: '第八路' },
 ];
+
+/** 路次對應的簡短角標文字（地圖標記上顯示用，例如「第二路」顯示為「2」） */
+export const ROUTE_BADGE_LABEL: Record<string, string> = Object.fromEntries(
+  ROUTE_OPTIONS.map((opt, index) => [String(opt.value), String(index + 1)]),
+);

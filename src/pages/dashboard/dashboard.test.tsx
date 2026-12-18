@@ -7,7 +7,7 @@ import DashboardPage from './index';
 import { useUserStore } from '@/stores/useUserStore';
 import { toDateStr } from './personalTasks';
 import type { ScheduleData } from '@/types/schedule';
-import type { Notification } from '@/types/notification';
+import type { DashboardNotification } from './dashboardTypes';
 
 // Mock window.matchMedia for Ant Design responsive components
 Object.defineProperty(window, 'matchMedia', {
@@ -88,7 +88,7 @@ const scheduleData: ScheduleData = {
   resources: [],
 };
 
-const mockNotifications = (list: Notification[]) =>
+const mockNotifications = (list: DashboardNotification[]) =>
   vi.mocked(useNotificationList).mockReturnValue({
     data: { list, total: list.length, page: 1, pageSize: 50 },
     isLoading: false,
@@ -133,7 +133,7 @@ describe('DashboardPage', () => {
       expect(within(card).getAllByText('1430')).toHaveLength(2);
     });
 
-    it('通知發送紀錄：列出收件對象，點擊開啟通知發送詳情', async () => {
+    it('通知發送紀錄：列出收件對象，點擊直接展開信裡的任務', async () => {
       mockNotifications([
         {
           id: 'notif-99',
@@ -145,14 +145,27 @@ describe('DashboardPage', () => {
           content: '尊敬的客戶您好：您的排班已確認。',
           status: 'NOTIFIED',
           createdAt: new Date().toISOString(),
+          payload: {
+            kind: 'SEND_LOG',
+            tasks: [
+              {
+                action: 'CREATED',
+                taskDate: '2026-12-22',
+                taskTime: '1400',
+                groupName: '鼎泰豐',
+                branchName: '信義旗艦店',
+                contents: ['P'],
+              },
+            ],
+          },
         },
       ]);
       const user = userEvent.setup();
       render(<DashboardPage />);
-      expect(screen.getByText('任務・客戶')).toBeInTheDocument();
       await user.click(screen.getByText('鼎泰豐 - 信義旗艦店'));
-      expect(await screen.findByText('通知發送詳情')).toBeInTheDocument();
-      expect(screen.getByText('尊敬的客戶您好：您的排班已確認。')).toBeInTheDocument();
+      const detail = await screen.findByTestId('send-log-detail');
+      expect(within(detail).getByText('P')).toBeInTheDocument();
+      expect(within(detail).getByText('12/22 週二 1400')).toBeInTheDocument();
     });
   });
 

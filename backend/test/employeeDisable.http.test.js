@@ -11,7 +11,7 @@ const NO = '__EMPD';
 const cleanup = async () => {
   await pool.query(`DELETE FROM task_assignees WHERE user_id IN (SELECT id FROM users WHERE employee_no LIKE $1)`, [`${NO}%`]);
   await pool.query('DELETE FROM tasks WHERE remarks = $1', [NO]);
-  await pool.query(`UPDATE regions SET leader_id = NULL WHERE leader_id IN (SELECT id FROM users WHERE employee_no LIKE $1)`, [`${NO}%`]);
+  await pool.query(`DELETE FROM region_leaders WHERE user_id IN (SELECT id FROM users WHERE employee_no LIKE $1)`, [`${NO}%`]);
   await pool.query('DELETE FROM users WHERE employee_no LIKE $1', [`${NO}%`]);
 };
 test.before(cleanup);
@@ -131,18 +131,18 @@ test('還是組別負責主任的人不能停用；換掉組長後才可以', as
   const base = start(t);
   const admin = await login(base, 'admin', 'admin123');
   const emp = await create(base, admin, '5');
-  const region = await pool.query('SELECT id, name, leader_id FROM regions ORDER BY id LIMIT 1');
-  const { id: regionId, name: regionName, leader_id: oldLeader } = region.rows[0];
-  t.after(() => pool.query('UPDATE regions SET leader_id = $1 WHERE id = $2', [oldLeader, regionId]));
+  const region = await pool.query('SELECT id, name FROM regions WHERE is_active ORDER BY id LIMIT 1');
+  const { id: regionId, name: regionName } = region.rows[0];
 
-  await pool.query('UPDATE regions SET leader_id = $1::bigint WHERE id = $2', [emp.id, regionId]);
+  // 主任名單是 region_leaders（和「轄區範圍」頁同一份資料）
+  await pool.query('INSERT INTO region_leaders (region_id, user_id) VALUES ($1::bigint, $2::bigint)', [regionId, emp.id]);
   const res = await call(base, 'DELETE', `/employees/${emp.id}`, admin);
   assert.equal(res.status, 422);
   const message = (await res.json()).message;
   assert.match(message, /負責主任/);
   assert.ok(message.includes(regionName));
 
-  await pool.query('UPDATE regions SET leader_id = $1 WHERE id = $2', [oldLeader, regionId]);
+  await pool.query('DELETE FROM region_leaders WHERE region_id = $1::bigint AND user_id = $2::bigint', [regionId, emp.id]);
   assert.equal((await call(base, 'DELETE', `/employees/${emp.id}`, admin)).status, 200);
 });
 

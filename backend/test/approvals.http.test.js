@@ -31,13 +31,13 @@ const call = (base, method, path, token, body) => fetch(`${base}${path}`, {
   headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
   body: body ? JSON.stringify(body) : undefined,
 });
-// 組長（leader）看得到、要求施藥證照的客戶；以及沒有施藥證照的員工
+// 組長（leader）看得到、要求一般安全衛生6小時證照的客戶；以及沒有一般安全衛生6小時證照的員工
 const leaderBranch = async (base, token) => {
   const list = (await (await call(base, 'GET', '/customers?pageSize=100', token)).json()).data.list;
-  return list.find((c) => c.requiredLicenses?.includes('PEST_CONTROL'))?.id;
+  return list.find((c) => c.requiredLicenses?.includes('SAFETY_6HR'))?.id;
 };
 const unlicensedEmployee = () => pool.query(`SELECT u.id FROM users u WHERE u.is_active AND u.employee_no LIKE 'E%'
-  AND NOT EXISTS (SELECT 1 FROM user_licenses ul JOIN licenses l ON l.id = ul.license_id WHERE ul.user_id = u.id AND l.code = 'PEST_CONTROL')
+  AND NOT EXISTS (SELECT 1 FROM user_licenses ul JOIN licenses l ON l.id = ul.license_id WHERE ul.user_id = u.id AND l.code = 'SAFETY_6HR')
   ORDER BY u.id LIMIT 1`).then((r) => r.rows[0]?.id);
 const body = (branch, emp, date, extra = {}) => ({
   branchId: String(branch), taskType: 'ONETIME', date, startTime: '09:00', endTime: '11:00',

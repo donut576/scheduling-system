@@ -42,11 +42,25 @@ export interface TaskChangePayload {
 /** 發送紀錄（郵件）所屬的任務資訊：列表用日期塊＋時間＋新增／修改／取消 */
 export interface SendLogPayload {
   kind: 'SEND_LOG';
+  /** 這封信裡的每個任務 */
+  tasks: SendLogTask[];
+  /** 寄送失敗的原因；有值＝這封信沒有寄出 */
+  failReason?: string;
+}
+
+export interface SendLogTask {
+  taskId?: string;
   action: 'CREATED' | 'UPDATED' | 'CANCELED';
   /** 任務日期 YYYY-MM-DD、固定時間 HHmm（彈性任務設 flexible） */
   taskDate: string;
   taskTime?: string;
   flexible?: boolean;
+  /** 班別名稱（早班／晚班）；2026-12-17 以前寄出的信沒有存 */
+  shift?: string;
+  groupName: string;
+  branchName: string;
+  /** 任務內容代碼（P、R、S…） */
+  contents?: string[];
 }
 
 /** 審核結果（主任系統通知） */

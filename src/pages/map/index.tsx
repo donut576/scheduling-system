@@ -1,7 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FC } from 'react';
 import { useLocation } from 'react-router-dom';
-import { DatePicker, message, Space, Tag, TimePicker, Typography } from 'antd';
+import { Card, DatePicker, Empty, message, Select, Space, Tag, TimePicker, Typography } from 'antd';
+import { UnorderedListOutlined } from '@ant-design/icons';
+import '../dashboard/dashboardCards.css';
+import { hexToTint } from '../dashboard/sharedUtils';
+import { formatMonthDayWeek } from '../dashboard/personalTasks';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
 import { useTranslation } from 'react-i18next';
@@ -9,13 +13,15 @@ import MapView from '@/components/business/MapView';
 import MapPopupContent from './MapPopupContent';
 import { useCustomerList } from '@/queries/useCustomerQueries';
 import { useEmployeeList } from '@/queries/useEmployeeQueries';
-import { useTaskList } from '@/queries/useTaskQueries';
+import { useTaskList, useUpdateTask } from '@/queries/useTaskQueries';
 import { filterCustomersByLocation, filterTasksByTime } from '@/utils/mapFilter';
 import { getGroupColor, AREA_COLOR_MAP } from '@/utils/groupColor';
+import { ROUTE_OPTIONS, ROUTE_BADGE_LABEL } from '@/constants/taskStatus';
 import type { Customer } from '@/types/customer';
 import type { Task } from '@/types/task';
 import { getToday } from '@/utils/date';
 import { useUserStore } from '@/stores/useUserStore';
+import { usePermissionStore } from '@/stores/usePermissionStore';
 
 const { Text } = Typography;
 const { RangePicker } = DatePicker;
@@ -86,7 +92,7 @@ const MapPage: FC = () => {
     return map;
   }, [visibleTasks]);
 
-  // 從導覽帶入之 state 初始化篩選條件（例如自排班總覽/任務列表/任務建立點擊地圖按鈕）
+  // 從導覽帶入之 state 初始化篩選條件（例如自排班總覽/任務列表/任務建立頁點擊地圖按鈕）
   useEffect(() => {
     if (navState?.groupId) setGroupId(navState.groupId);
     if (navState?.branchId) setBranchId(navState.branchId);
@@ -128,6 +134,83 @@ const MapPage: FC = () => {
     );
   }, [employees, filteredCustomers, tasksByBranchId]);
 
+  // 地圖標記右上角角標：同一分店這段時間的任務路次一致才顯示該路次編號；
+  // 沒有任何任務指定路次顯示「?」；同分店出現不同路次（代表排車次還沒排好）顯示「!」
+  const markerBadgeByCustomerId = useMemo(() => {
+    return Object.fromEntries(
+      filteredCustomers.map((customer) => {
+        const routes = new Set(
+          (tasksByBranchId.get(customer.branchId) ?? [])
+            .map((task) => task.route)
+            .filter((route): route is string => Boolean(route)),
+        );
+        const badge =
+          routes.size === 0
+            ? '?'
+            : routes.size === 1
+              ? (ROUTE_BADGE_LABEL[[...routes][0] ?? ''] ?? '?')
+              : '!';
+        return [customer.id, badge];
+      }),
+    );
+  }, [filteredCustomers, tasksByBranchId]);
+
+  // 只給有「任務管理（編輯）」權限的角色（ADMIN／MANAGER／LEADER）快速改路次，其他角色唯讀
+  const hasPermission = usePermissionStore((state) => state.hasPermission);
+  const canEditRoute = hasPermission('task:edit');
+  const updateTask = useUpdateTask();
+  const routeLabelByValue: Record<string, string> = {
+    第一路: t('task.routes.route1'),
+    第二路: t('task.routes.route2'),
+    第三路: t('task.routes.route3'),
+    第四路: t('task.routes.route4'),
+    第五路: t('task.routes.route5'),
+    第六路: t('task.routes.route6'),
+    第七路: t('task.routes.route7'),
+    第八路: t('task.routes.route8'),
+  };
+  const routeSelectOptions = useMemo(
+    () => [
+      { label: t('map.routeUnset'), value: '' },
+      ...ROUTE_OPTIONS.map((opt) => ({
+        label: routeLabelByValue[String(opt.value)] ?? opt.label,
+        value: opt.value,
+      })),
+    ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [t],
+  );
+  const handleRouteChange = (taskId: string, route: string) => {
+    updateTask.mutate(
+      { id: taskId, data: { route } },
+      { onError: () => message.error(t('map.routeUpdateFailed')) },
+    );
+  };
+
+  // 任務列表面板：只列出目前地圖上有顯示標記的那些分店（套用了集團／分店限定的話也會跟著限定）
+  const filteredBranchIds = useMemo(
+    () => new Set(filteredCustomers.map((c) => c.branchId)),
+    [filteredCustomers],
+  );
+  const listTasks = useMemo(
+    () => visibleTasks.filter((task) => filteredBranchIds.has(task.branchId)),
+    [visibleTasks, filteredBranchIds],
+  );
+  const customerByBranchId = useMemo(
+    () => new Map(customers.map((c) => [c.branchId, c])),
+    [customers],
+  );
+  // 任務列表依日期分組（listTasks 已依日期、開始時間排序），同一天用一個日期標題分隔
+  const listTasksByDate = useMemo(() => {
+    const out: { date: string; items: Task[] }[] = [];
+    listTasks.forEach((task) => {
+      const last = out[out.length - 1];
+      if (last && last.date === task.date) last.items.push(task);
+      else out.push({ date: task.date, items: [task] });
+    });
+    return out;
+  }, [listTasks]);
+
   // 若帶有 branchId，定位至該分店；否則使用預設中心（台灣全視角）
   const center = useMemo(() => {
     if (branchId) {
@@ -154,7 +237,11 @@ const MapPage: FC = () => {
   );
 
   return (
-    <div className="map-page" data-testid="map-page" style={{ height: '100%' }}>
+    <div
+      className="map-page"
+      data-testid="map-page"
+      style={{ height: 'calc((100vh - 64px) * 0.8)', display: 'flex', flexDirection: 'column' }}
+    >
       <Space wrap style={{ marginBottom: 8 }} data-testid="map-filter-panel">
         <Text strong>{t('map.filter')}：</Text>
         <Text>{t('map.dateRange')}</Text>
@@ -197,12 +284,22 @@ const MapPage: FC = () => {
         </Text>
       </div>
 
-      <div style={{ height: 'calc(100vh - 250px)' }}>
+      <div
+        style={{
+          flex: 1,
+          minHeight: 0,
+          display: 'grid',
+          gridTemplateColumns: 'minmax(0, 1.3fr) minmax(260px, 1fr)',
+          gridTemplateRows: 'minmax(0, 1fr)',
+          gap: 12,
+        }}
+      >
         <MapView
           customers={filteredCustomers}
           center={center}
           zoom={zoom}
           markerColorByCustomerId={markerColorByCustomerId}
+          markerBadgeByCustomerId={markerBadgeByCustomerId}
           renderPopup={(customer) => (
             <MapPopupContent
               customer={customer}
@@ -213,6 +310,93 @@ const MapPage: FC = () => {
             />
           )}
         />
+
+        <Card
+          data-testid="map-task-list"
+          title={
+            <Space size={8}>
+              <UnorderedListOutlined />
+              {t('map.taskListTitle')}
+            </Space>
+          }
+          style={{ height: '100%', display: 'flex', flexDirection: 'column' }}
+          styles={{ body: { flex: 1, overflow: 'auto', padding: '4px 20px' } }}
+        >
+          {listTasks.length === 0 ? (
+            <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('map.empty')} />
+          ) : (
+            listTasksByDate.map((group) => (
+              <div key={group.date}>
+                <div className="dash-date">
+                  {formatMonthDayWeek(group.date)}
+                  {group.date === today && <span className="dash-today-tag">今天</span>}
+                </div>
+                {group.items.map((task) => {
+                  const customer = customerByBranchId.get(task.branchId);
+                  const routeColor =
+                    (customer && markerColorByCustomerId[customer.id]) || ECOLAB_BLUE;
+                  return (
+                    <div
+                      key={task.id}
+                      className="dash-item"
+                      data-testid={`map-task-row-${task.id}`}
+                    >
+                      <div
+                        className="dash-block"
+                        style={{ background: hexToTint(routeColor, 0.18) }}
+                        data-testid={`map-task-row-time-${task.id}`}
+                      >
+                        <span className="dash-block-n" style={{ color: '#1F2933' }}>
+                          {task.startTime.replace(':', '')}
+                        </span>
+                      </div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div
+                          className="dash-d1"
+                          style={{
+                            flexWrap: 'nowrap',
+                            whiteSpace: 'nowrap',
+                            overflow: 'hidden',
+                            textOverflow: 'ellipsis',
+                          }}
+                        >
+                          {customer
+                            ? `${customer.groupName} · ${customer.branchName}`
+                            : task.branchId}
+                        </div>
+                        <div className="dash-d2">
+                          {task.isOvernight && <span>跨夜</span>}
+                          {task.assignees.length > 0 && (
+                            <span>{task.assignees.map((a) => a.employeeName).join('、')}</span>
+                          )}
+                        </div>
+                      </div>
+                      {canEditRoute ? (
+                        <Select
+                          size="small"
+                          style={{ width: 100, flex: 'none' }}
+                          value={task.route || ''}
+                          options={routeSelectOptions}
+                          aria-label={t('map.routeColumn')}
+                          onChange={(value) => handleRouteChange(task.id, value)}
+                        />
+                      ) : (
+                        <Text
+                          type="secondary"
+                          style={{ width: 100, flex: 'none', fontSize: 12, textAlign: 'right' }}
+                        >
+                          {task.route
+                            ? (routeLabelByValue[task.route] ?? task.route)
+                            : t('map.routeUnset')}
+                        </Text>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            ))
+          )}
+        </Card>
       </div>
     </div>
   );

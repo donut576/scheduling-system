@@ -217,6 +217,7 @@ const RecurrenceEditor: React.FC<RecurrenceEditorProps> = ({
         >
           <Radio value="date">{t('recurrence.byDate')}</Radio>
           <Radio value="count">{t('recurrence.byCount')}</Radio>
+          <Radio value="never">{t('recurrence.never')}</Radio>
         </Radio.Group>
       </div>
 
@@ -255,10 +256,19 @@ const RecurrenceEditor: React.FC<RecurrenceEditorProps> = ({
       )}
 
       <Text type="secondary" style={{ fontSize: 12 }}>
-        {t('recurrence.limitHint', {
-          defaultValue:
-            '最多 104 筆，結束日期最晚為起始日後 2 年；每月沒有的日期（例如 31 號）會改成當月最後一天。',
-        })}
+        {rule.endType === 'never'
+          ? t('recurrence.neverHint', {
+              defaultValue:
+                '系統會自動持續安排後續任務，直到你手動停止這個循環任務為止；每月沒有的日期（例如 31 號）會改成當月最後一天。',
+            })
+          : rule.endType === 'count'
+            ? t('recurrence.countHint', {
+                defaultValue: '最多可重複 104 次；每月沒有的日期（例如 31 號）會改成當月最後一天。',
+              })
+            : t('recurrence.limitHint', {
+                defaultValue:
+                  '結束日期最晚為起始日後 2 年；每月沒有的日期（例如 31 號）會改成當月最後一天。',
+              })}
       </Text>
 
       {unit && (
