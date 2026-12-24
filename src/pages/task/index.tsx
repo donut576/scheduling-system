@@ -96,11 +96,6 @@ const getTaskExportColumns = (t: (key: string) => string): ExcelColumn<Task>[] =
   { header: t('task.branch'), key: 'branchName', width: 18 },
   { header: t('task.date'), key: 'date', width: 14 },
   { header: t('task.startTime'), key: 'startTime', width: 12 },
-  {
-    header: t('task.endTime'),
-    key: (record) => `${record.endTime}${record.isOvernight ? ` (${t('task.overnight')})` : ''}`,
-    width: 14,
-  },
   { header: t('task.headcount'), key: 'headcount', width: 12 },
   { header: t('task.shift'), key: (record) => getShiftLabel(record.shift, t), width: 12 },
   { header: t('task.route'), key: (record) => getRouteLabel(record.route, t), width: 16 },
@@ -287,19 +282,6 @@ function baseColumns(
       width: 90,
       exportHeader: t('task.startTime'),
       exportKey: 'startTime',
-    },
-    {
-      title: t('task.endTime'),
-      dataIndex: 'endTime',
-      key: 'endTime',
-      width: 90,
-      render: (value, record) =>
-        value ? `${value as string}${record.isOvernight ? ` (${t('task.overnight')})` : ''}` : '-',
-      exportHeader: t('task.endTime'),
-      exportKey: (record) =>
-        record.endTime
-          ? `${record.endTime}${record.isOvernight ? ` (${t('task.overnight')})` : ''}`
-          : '-',
     },
     {
       title: t('task.headcount'),
