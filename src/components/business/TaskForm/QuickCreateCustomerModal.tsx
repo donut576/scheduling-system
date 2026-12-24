@@ -91,8 +91,9 @@ export const QuickCreateCustomerModal: React.FC<QuickCreateCustomerModalProps> =
         groupName: values.groupName.trim(),
         branchName: (values.branchName ?? '').trim(),
         address: values.address.trim(),
-        contactName: values.contactName?.trim() || '現場負責人',
-        contactPhone: values.contactPhone?.trim() || '02-23456789',
+        // 沒填就不送，不要補假的聯絡人或電話
+        contactName: values.contactName?.trim() ?? '',
+        contactPhone: values.contactPhone?.trim() ?? '',
         requiredLicenses: ['NONE'],
       };
 

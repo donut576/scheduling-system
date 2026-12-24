@@ -568,7 +568,6 @@ const PendingCustomerPage: FC = () => {
       taskType: 'CONTRACT',
       shift: (shifts[0]?.value as string) || '早班',
       headcount: 1,
-      contents: ['P'],
     });
     setEnableRecurrence(true);
     setRecurrenceRule(DEFAULT_RECURRENCE_RULE);
@@ -590,7 +589,7 @@ const PendingCustomerPage: FC = () => {
         shift: record.shift || (shifts[0]?.value as string) || '早班',
         regionId: record.regionId,
         route: record.route || undefined,
-        contents: record.contents || ['P'],
+        contents: record.contents ?? [],
         otherContentNote: record.otherContentNote,
         assignees: record.assignees?.map((a) => a.employeeId) ?? [],
         remarks: record.remarks,
@@ -665,8 +664,8 @@ const PendingCustomerPage: FC = () => {
         headcount: record.headcount || 1,
         shift: record.shift || (shifts[0]?.value as string) || '早班',
         regionId: record.regionId,
-        route: record.route || '第一路',
-        contents: record.contents || ['P'],
+        route: record.route || undefined,
+        contents: record.contents ?? [],
         otherContentNote: record.otherContentNote,
         assignees: record.assignees?.map((a) => a.employeeId) ?? [],
         remarks: record.remarks,
@@ -1489,8 +1488,16 @@ const PendingCustomerPage: FC = () => {
                     </Col>
                   </Row>
 
-                  <Form.Item name="contents" label="內容">
-                    <Checkbox.Group options={contents} disabled />
+                  {/* 待排客戶已有內容就照用（不能改）；沒有的話要在這裡勾選，任務至少要一項內容 */}
+                  <Form.Item
+                    name="contents"
+                    label="內容"
+                    rules={[{ required: true, message: t('task.contentRequired') }]}
+                  >
+                    <Checkbox.Group
+                      options={contents}
+                      disabled={Boolean(convertingRecord?.contents?.length)}
+                    />
                   </Form.Item>
 
                   {convertShowOtherNote && (

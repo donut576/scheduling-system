@@ -446,6 +446,7 @@ export default {
     branchNameRequired: 'Please enter branch name',
     branchNamePlaceholder: 'Enter branch name',
     noBranch: 'No branch',
+    noGroup: 'No group',
     noBranchRecordHint:
       'This group already has a "No branch" record. If it is the same store, edit that record and enter a branch name instead.',
     addressRequired: 'Please enter address',

@@ -448,6 +448,7 @@ export default {
     branchNameRequired: '請輸入分店名稱',
     branchNamePlaceholder: '請輸入分店名稱',
     noBranch: '無分店',
+    noGroup: '未指定集團',
     noBranchRecordHint:
       '此集團／公司已有一筆「無分店」資料。如為同一間店，請改為編輯該筆並填入分店名稱。',
     addressRequired: '請輸入地址',

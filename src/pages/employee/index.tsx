@@ -552,8 +552,8 @@ const EmployeePage: FC = () => {
         email: currentStaffEmployee.email,
         employeeNo: currentStaffEmployee.employeeNo,
         position: currentStaffEmployee.position,
-        area: currentStaffEmployee.area || '台北',
-        shift: currentStaffEmployee.shift || '早班',
+        area: currentStaffEmployee.area || undefined,
+        shift: currentStaffEmployee.shift || undefined,
         leaves: getLeavePeriods(currentStaffEmployee),
         licenses:
           (currentStaffEmployee.licenses ?? []).length > 0
@@ -566,15 +566,10 @@ const EmployeePage: FC = () => {
 
   const handleStaffSave = useCallback(async () => {
     if (!currentStaffEmployee) return;
-    const values = await staffForm.validateFields();
-    const area = currentStaffEmployee.area || values.area || '台北';
-    const shift = currentStaffEmployee.shift || values.shift || '早班';
+    // 組別與班別員工自己不能改，不送出（表單裡的組別只是顯示用）
+    const { area: _area, shift: _shift, ...values } = await staffForm.validateFields();
     const payload = {
       ...values,
-      area,
-      shift,
-      groupName: `${area} ${shift}`,
-      groupId: `${area}-${shift}`,
       position: currentStaffEmployee.position,
       employeeNo: currentStaffEmployee.employeeNo,
       leaves: getLeavePeriods(currentStaffEmployee),
@@ -863,7 +858,7 @@ const EmployeePage: FC = () => {
     },
   ];
   const visibleColumns = canDelete ? columns : columns.filter((c) => c.key !== 'actions');
-
+  const staffArea = currentStaffEmployee?.area;
   return (
     <div className="employee-page">
       {isStaff ? (
@@ -872,17 +867,19 @@ const EmployeePage: FC = () => {
             title={
               <Space>
                 <Avatar
-                  style={{ backgroundColor: getGroupColor(currentStaffEmployee?.area || '台北') }}
+                  style={{
+                    backgroundColor: staffArea ? getGroupColor(staffArea) : '#bfbfbf',
+                  }}
                 >
-                  {getAreaShortLabel(currentStaffEmployee?.area || '台北')}
+                  {staffArea ? getAreaShortLabel(staffArea) : '－'}
                 </Avatar>
                 <span style={{ fontSize: 16, fontWeight: 700 }}>員工個人資料</span>
+                {/* 沒有組別時顯示「未分組」，不要預設成台北組 */}
                 <Tag
-                  color={getGroupColor(currentStaffEmployee?.area || '台北')}
+                  color={staffArea ? getGroupColor(staffArea) : undefined}
                   style={{ fontWeight: 700, marginInlineStart: 4 }}
                 >
-                  {getAreaShortLabel(currentStaffEmployee?.area || '台北')} ·{' '}
-                  {currentStaffEmployee?.area || '台北'}組
+                  {staffArea ? `${getAreaShortLabel(staffArea)} · ${staffArea}組` : '未分組'}
                 </Tag>
               </Space>
             }

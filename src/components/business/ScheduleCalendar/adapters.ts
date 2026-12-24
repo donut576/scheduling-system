@@ -2,9 +2,11 @@ import type { EventInput } from '@fullcalendar/core';
 import type { ResourceInput } from '@fullcalendar/resource';
 import dayjs from 'dayjs';
 import type { ScheduleDimension, ScheduleEvent, ScheduleResource } from '@/types/schedule';
-import { getGroupColor, AREA_COLOR_MAP } from '@/utils/groupColor';
+import { getGroupColor, getRegionColor } from '@/utils/groupColor';
 
 const ECOLAB_BLUE = '#0067a0';
+const UNKNOWN_GROUP = '未指定集團';
+const UNKNOWN_BRANCH = '無分店';
 
 // 傳給 FullCalendar 的資源 id 加上前綴。FullCalendar 內部用物件存資源，id 若是純數字，
 // JavaScript 會把它們依數字大小重新排序，我們排好的順序（例如「自己排第一個」）就會被打亂。
@@ -139,27 +141,27 @@ export const toEventInputs = (
     // 任務顏色：優先用「任務所屬群組（轄區＋班別）」的顏色（後端依客戶地址與班別算出）；舊資料沒有時才用第一位同仁的轄區色
     const eventColor =
       event.extendedProps?.regionColor ||
-      (area && AREA_COLOR_MAP[area]) ||
+      getRegionColor(area) ||
       assignee?.groupColor ||
       (area ? getGroupColor(area) : undefined) ||
       (assignee?.groupId ? getGroupColor(assignee.groupId) : undefined) ||
       (event.groupName ? getGroupColor(event.groupName) : ECOLAB_BLUE);
-
     let title = event.title;
     let groupName = event.groupName;
     let branchName = event.branchName;
 
+    // 名稱若是 id（group-001、branch-…、cust-…，只有模擬資料會這樣），改顯示「未指定」，不要把 id 秀在畫面上
     if (groupName && (groupName.startsWith('group-') || groupName.startsWith('cust-'))) {
-      groupName = '花蓮集團';
+      groupName = UNKNOWN_GROUP;
     }
     if (branchName && (branchName.startsWith('branch-') || branchName.startsWith('cust-'))) {
-      branchName = '花蓮分店';
+      branchName = UNKNOWN_BRANCH;
     }
     if (
       title &&
       (title.includes('group-') || title.includes('branch-') || title.includes('cust-'))
     ) {
-      title = `${groupName || '花蓮集團'} - ${branchName || '花蓮分店'}`;
+      title = `${groupName || UNKNOWN_GROUP} - ${branchName || UNKNOWN_BRANCH}`;
     }
 
     return {

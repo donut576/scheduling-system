@@ -529,7 +529,7 @@ export const UnscheduledTasksPanel: React.FC<UnscheduledTasksPanelProps> = ({
               (task.groupName && !task.groupName.startsWith('group-')
                 ? task.groupName
                 : undefined) ||
-              '花蓮集團';
+              t('customer.noGroup');
             const displayBranchName =
               (matchedBranch?.name && !matchedBranch.name.startsWith('branch-')
                 ? matchedBranch.name

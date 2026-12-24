@@ -557,7 +557,7 @@ const SchedulePage: FC = () => {
               headcount: requiredHeadcount,
               shift: computedShift,
               route: task.route || '',
-              contents: task.contents || ['P'],
+              contents: task.contents?.length ? task.contents : undefined,
               otherContentNote: task.otherContentNote,
               assignees: newAssigneeIds,
               remarks: task.remarks,
@@ -975,7 +975,7 @@ const SchedulePage: FC = () => {
       cleanName(taskDetail?.groupName) ||
       cleanName(selectedEvent.groupName) ||
       cleanName(titleParts[0]) ||
-      '花蓮集團';
+      t('customer.noGroup');
 
     const displayBranchName =
       cleanName(matchedBranch?.name) ||
@@ -993,7 +993,7 @@ const SchedulePage: FC = () => {
       endTime: endTimeStr,
       headcount: selectedEvent.extendedProps.assignees?.length ?? 1,
       shift: selectedEvent.extendedProps.shift,
-      route: '-',
+      route: taskDetail?.route || selectedEvent.extendedProps.route || '-',
       assignees: assigneesStr,
       contents: contentsStr,
       isRecurring: selectedEvent.isRecurring,
@@ -1006,6 +1006,7 @@ const SchedulePage: FC = () => {
     taskDetail?.branchName,
     taskDetail?.groupId,
     taskDetail?.groupName,
+    taskDetail?.route,
   ]);
 
   const renderEventDetail = useCallback(
