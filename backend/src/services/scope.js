@@ -97,5 +97,5 @@ export const customerHasMyTask = (user, values, c = 'c') => {
   return `EXISTS (SELECT 1 FROM tasks t2
     JOIN task_assignees ta ON ta.task_id = t2.id JOIN users u ON u.id = ta.user_id
     WHERE t2.customer_id = ${c}.id AND u.employee_no = $${values.length}
-      AND t2.status NOT IN ('UNSCHEDULED', 'CANCELLED', 'PENDING_APPROVAL'))`;
+      AND t2.status NOT IN ('UNSCHEDULED', 'CANCELLED'))`;
 };

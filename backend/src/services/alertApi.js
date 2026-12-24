@@ -1,11 +1,9 @@
 import { withTransaction } from '../db.js';
 import { validate, parseId } from '../utils/validate.js';
 import { AppError, ERROR_CODES } from '../utils/response.js';
-import { hasPermission } from '../middleware/permission.js';
 import { getScope, customerScopeCondition } from './scope.js';
-import { runAlerts, recordAlerts, submitApproval, needsApprovalFor, OVERRIDE_PERMISSION } from './alerts.js';
-import { BODY_SCHEMA, fail, requireCustomer, assigneeIds, currentUserId } from './taskWrite.js';
-
+import { runAlerts } from './alerts.js';
+import { BODY_SCHEMA, fail, requireCustomer, assigneeIds } from './taskWrite.js';
 const notFound = () => new AppError(404, ERROR_CODES.TASK_NOT_FOUND, '找不到此任務');
 
 // 讀出資料庫裡目前的任務狀態（含可視範圍檢查）
@@ -64,36 +62,8 @@ export const validateTask = async (user, id, raw) => {
     if (!flexible && state.date && (!state.startTime || !state.endTime)) {
       throw fail('資料驗證失敗：固定時段必須填寫開始與結束時間');
     }
-    const result = await runAlerts(q, state);
-    // needsApproval：有違規、登入者又不能核准 → 存檔時會變成「待核准」，要送經理（副總）核准
-    return { ...result, canOverride: hasPermission(user, OVERRIDE_PERMISSION), needsApproval: needsApprovalFor(user, result.violations) };
+    // 只回傳檢查結果；有違規時前端會跳出確認視窗，使用者確認後照樣可以存檔
+    return runAlerts(q, state);
   });
 };
 
-// POST /tasks/:id/override-warning：對已存在、目前有警示的任務補上特許備註
-export const overrideWarning = async (user, id, remark) => {
-  const taskId = parseId(id);
-  const text = typeof remark === 'string' ? remark.trim() : '';
-  if (!text) throw fail('資料驗證失敗：remark 必填');
-  if (text.length > 500) throw fail('資料驗證失敗：remark 最多 500 字');
-  const scope = await getScope(user);
-
-  await withTransaction(async (q) => {
-    const state = await loadTaskState(q, scope, taskId, true);
-    if (state.status === 'CANCELLED') throw fail('已取消的任務不能修改');
-    if (state.status === 'PENDING_APPROVAL') throw fail('此任務已送出核准申請，請等待經理（副總）處理');
-    const result = await runAlerts(q, state);
-    if (result.violations.length === 0) throw fail('此任務目前沒有排班警示，不需要特許');
-    const by = await currentUserId(q, user);
-    if (needsApprovalFor(user, result.violations)) {
-      // 有違規且不能自己核准：改成送核准申請，任務變成「待核准」
-      await q(`UPDATE tasks SET override_remark = $2, status = 'PENDING_APPROVAL', updated_at = now() WHERE id = $1::bigint`, [taskId, text]);
-      await recordAlerts(q, by, taskId, { result, alertStatus: 'VIOLATED' }, text);
-      await submitApproval(q, by, taskId, result.violations, text);
-      return;
-    }
-    await q('UPDATE tasks SET override_remark = $2, updated_at = now() WHERE id = $1::bigint', [taskId, text]);
-    await recordAlerts(q, by, taskId, { result, alertStatus: 'OVERRIDDEN' }, text);
-  });
-  return null;
-};

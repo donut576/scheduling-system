@@ -8,7 +8,6 @@ import { tasksRouter } from './routes/tasks.js';
 import { customersRouter } from './routes/customers.js';
 import { employeesRouter } from './routes/employees.js';
 import { pendingRouter } from './routes/pending.js';
-import { approvalsRouter } from './routes/approvals.js';
 import { scheduleRouter } from './routes/schedule.js';
 import { regionsRouter } from './routes/regions.js';
 import { regionScopeRouter } from './routes/regionScope.js';
@@ -33,7 +32,6 @@ export const createApp = () => {
   app.use('/api/v1', regionsRouter);
   app.use('/api/v1', regionScopeRouter);
   app.use('/api/v1', mapRouter);
-  app.use('/api/v1', approvalsRouter);
   app.use('/api/v1', notificationsRouter);
 
   app.use(notFound);

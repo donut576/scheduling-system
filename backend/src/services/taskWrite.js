@@ -3,7 +3,7 @@ import { validate, parseId } from '../utils/validate.js';
 import { AppError, ERROR_CODES } from '../utils/response.js';
 import { getScope, customerScopeCondition } from './scope.js';
 import { TASK_TYPES, getTask } from './tasks.js';
-import { enforceAlerts, recordAlerts, submitApproval } from './alerts.js';
+import { enforceAlerts, recordAlerts } from './alerts.js';
 import { expandRecurrence } from './recurrence.js';
 import { snapshotTask, recordTaskChange } from './taskChanges.js';
 import { selectableRegion, shiftForTask, shiftOfRegion } from './taskRegion.js';
@@ -32,7 +32,6 @@ export const BODY_SCHEMA = {
   makeupReason: { type: 'string', max: 200 },
   reportTypes: { type: 'array', max: 4, of: { type: 'enum', values: REPORT_TYPES } },
   reportNotes: { type: 'string', max: 1000 },
-  overrideRemark: { type: 'string', max: 500 },
   // 拖曳排班用：snapshotPending = 從待排拖進日曆（先存下原本的排班欄位）；restorePending = 整筆移回待排（還原排班欄位）
   snapshotPending: { type: 'boolean' },
   restorePending: { type: 'boolean' },
@@ -42,7 +41,7 @@ export const BODY_SCHEMA = {
 
 // 修改時，這些欄位傳空字串或 null 代表「清空」（validate 會把空值丟掉，所以要另外記下來）
 const CLEARABLE = ['date', 'startTime', 'endTime', 'timeRemark', 'shift', 'regionId', 'route', 'otherContentNote',
-  'remarks', 'originalDate', 'makeupReason', 'reportNotes', 'overrideRemark'];
+  'remarks', 'originalDate', 'makeupReason', 'reportNotes'];
 
 export const fail = (msg) => new AppError(422, ERROR_CODES.VALIDATION_ERROR, msg);
 
@@ -161,27 +160,25 @@ export const createTaskTx = async (q, user, scope, raw) => {
   const plannedStatus = statusForCreate({
     date: b.date, timeMode, startTime: times.startTime, endTime: times.endTime, headcount, assigneeCount: assigneeIdList.length,
   });
-  // 排班警示：有違規又沒帶特許備註 → 422，整筆不會寫入
-  const enforced = await enforceAlerts(q, user, {
+  // 排班警示只提醒、不擋：有違規照樣存檔，違規內容記在 task_alerts
+  const enforced = await enforceAlerts(q, {
     taskId: null, customerId: String(branchId), date: b.date || null, timeMode,
     startTime: times.startTime, endTime: times.endTime, headcount, assigneeIds: assigneeIdList.map(String),
-  }, b.overrideRemark);
-  // 證照違規要副總核准：先存成「待核准」，核准後才變已排班，駁回則取消
-  const status = enforced.needsApproval ? 'PENDING_APPROVAL' : plannedStatus;
+  });
+  const status = plannedStatus;
   const ins = await q(`INSERT INTO tasks (customer_id, task_type, status, task_date, time_mode, start_time, end_time,
       is_overnight, time_remark, headcount, shift_id, route, other_content_note, remarks, is_makeup, original_date,
-      makeup_reason, report_types, report_notes, override_remark, created_by, region_id)
+      makeup_reason, report_types, report_notes, created_by, region_id)
     VALUES ($1::bigint, $2, $3, $4::date, $5, $6::time, $7::time, $8, $9, $10, $11::bigint, $12, $13, $14, $15,
-      $16::date, $17, $18::text[], $19, $20, $21::bigint, $22::bigint) RETURNING id`,
+      $16::date, $17, $18::text[], $19, $20::bigint, $21::bigint) RETURNING id`,
   [branchId, b.taskType, status, b.date ?? null, timeMode, times.startTime, times.endTime, times.isOvernight,
     b.timeRemark ?? null, headcount, shiftId, b.route ?? null, b.otherContentNote ?? null, b.remarks ?? null,
     b.isMakeup ?? false, b.originalDate ?? null, b.makeupReason ?? null, b.reportTypes ?? [], b.reportNotes ?? null,
-    b.overrideRemark ?? null, by, region?.id ?? null]);
+    by, region?.id ?? null]);
   const id = ins.rows[0].id;
   await replaceRelations(q, id, { contentIds, assigneeIdList, by });
-  await recordAlerts(q, by, id, enforced, b.overrideRemark);
-  if (enforced.needsApproval) await submitApproval(q, by, id, enforced.result.violations, b.overrideRemark);
-  await recordTaskChange(q, id, null); // 異動事件（通知用）；待核准的任務還看不到，不會記
+  await recordAlerts(q, id, enforced);
+  await recordTaskChange(q, id, null); // 異動事件（通知用）
   return id;
 };
 
@@ -289,13 +286,7 @@ export const updateTaskTx = async (q, user, scope, id, rawInput) => {
   const b = validate(raw, BODY_SCHEMA);
   const cleared = new Set(CLEARABLE.filter((k) => raw && (raw[k] === '' || raw[k] === null)));
 
-  if (old.status === 'PENDING_APPROVAL' && !isCancel) {
-    throw fail('此任務正在等待副總核准，暫時不能修改；如要取消請直接取消任務');
-  }
-
   if (isCancel) {
-    // 取消時，還在等待的核准申請一併撤回
-    await q(`UPDATE approvals SET status = 'WITHDRAWN', updated_at = now() WHERE task_id = $1::bigint AND status = 'PENDING'`, [taskId]);
     // 取消 = 狀態改為「已取消」；若一併帶了備註（取消原因），就寫進備註
     await q(`UPDATE tasks SET status = 'CANCELLED', remarks = COALESCE($2, remarks), updated_at = now() WHERE id = $1::bigint`,
       [taskId, b.remarks ?? null]);
@@ -329,13 +320,12 @@ export const updateTaskTx = async (q, user, scope, id, rawInput) => {
   const unchanged = customerId === String(old.customer_id) && (date || null) === (old.date || null)
     && timeMode === old.time_mode && times.startTime === (old.start_time || null)
     && times.endTime === (old.end_time || null) && headcount === old.headcount && sameAssignees;
-  const enforced = unchanged ? null : await enforceAlerts(q, user, {
+  const enforced = unchanged ? null : await enforceAlerts(q, {
     taskId: String(taskId), customerId, date: date || null, timeMode,
     startTime: times.startTime, endTime: times.endTime, headcount, assigneeIds: finalAssigneeIds,
-  }, cleared.has('overrideRemark') ? null : b.overrideRemark);
+  });
 
-  const status = enforced?.needsApproval ? 'PENDING_APPROVAL' : plannedStatus;
-
+  const status = plannedStatus;
   const { regionId, shiftName } = await resolveRegion(q, { b, cleared, old, customerId, startTime: times.startTime, restoring });
   const shiftId = shiftName === undefined ? old.shift_id : await shiftIdByName(q, shiftName);
 
@@ -352,8 +342,7 @@ export const updateTaskTx = async (q, user, scope, id, rawInput) => {
       makeup_reason = CASE WHEN $23::boolean THEN NULL ELSE COALESCE($24, makeup_reason) END,
       report_types = COALESCE($25::text[], report_types),
       report_notes = CASE WHEN $26::boolean THEN NULL ELSE COALESCE($27, report_notes) END,
-      override_remark = CASE WHEN $28::boolean THEN NULL ELSE COALESCE($29, override_remark) END,
-      region_id = $30::bigint,
+      region_id = $28::bigint,
       updated_at = now()
     WHERE id = $1::bigint`,
   [taskId, b.branchId ? parseId(b.branchId) : null, b.taskType ?? null, status,
@@ -363,7 +352,7 @@ export const updateTaskTx = async (q, user, scope, id, rawInput) => {
     cleared.has('otherContentNote'), b.otherContentNote ?? null, cleared.has('remarks'), b.remarks ?? null,
     b.isMakeup ?? null, cleared.has('originalDate'), b.originalDate ?? null,
     cleared.has('makeupReason'), b.makeupReason ?? null, b.reportTypes ?? null,
-    cleared.has('reportNotes'), b.reportNotes ?? null, cleared.has('overrideRemark'), b.overrideRemark ?? null, regionId]);
+    cleared.has('reportNotes'), b.reportNotes ?? null, regionId]);
   // 快照：從待排第一次拖進日曆時保存（已有快照不覆蓋）；還原後清除
   if (restoring) {
     await q('UPDATE tasks SET pending_snapshot = NULL WHERE id = $1::bigint', [taskId]);
@@ -373,7 +362,6 @@ export const updateTaskTx = async (q, user, scope, id, rawInput) => {
   await replaceRelations(q, taskId, { contentIds, assigneeIdList, by });
   // 重新排班（變回已排班）後，清除駁回提示
   if (status === 'SCHEDULED') await q('UPDATE tasks SET reject_reason = NULL, rejected_assignees = NULL WHERE id = $1::bigint', [taskId]);
-  if (enforced) await recordAlerts(q, by, taskId, enforced, b.overrideRemark);
   if (enforced?.needsApproval) await submitApproval(q, by, taskId, enforced.result.violations, b.overrideRemark);
   await recordTaskChange(q, taskId, before);
   return taskId;

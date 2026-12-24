@@ -266,7 +266,7 @@ CREATE TABLE tasks (
   series_id bigint REFERENCES recurrence_series(id),
   task_type text NOT NULL CHECK (task_type IN ('CONTRACT','ONETIME','ESR','NCS')),
   status text NOT NULL DEFAULT 'UNSCHEDULED'
-    CHECK (status IN ('UNSCHEDULED','SCHEDULED', 'PENDING_APPROVAL','CANCELLED')),
+    CHECK (status IN ('UNSCHEDULED','SCHEDULED', 'CANCELLED')),
   alert_status text NOT NULL DEFAULT 'CLEAN' CHECK (alert_status IN ('CLEAN','VIOLATED','OVERRIDDEN','REJECTED')),
   task_date date,
   time_mode text NOT NULL DEFAULT 'FIXED' CHECK (time_mode IN ('FIXED','FLEXIBLE')),
@@ -327,7 +327,7 @@ CREATE TABLE pending_customers (  -- 待排任務（排定後轉成正式任務�
 );
 ALTER TABLE tasks ADD CONSTRAINT fk_task_pending FOREIGN KEY (from_pending_id) REFERENCES pending_customers(id);
 
--- ========== 6. 警示與核准 ==========
+-- ========== 6. 警示 ==========
 CREATE TABLE task_alerts (        -- 任務違反的警示規則
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   task_id bigint NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
@@ -338,36 +338,13 @@ CREATE TABLE task_alerts (        -- 任務違反的警示規則
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX idx_task_alerts_task ON task_alerts(task_id);
-CREATE TABLE approvals (
-  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  task_id bigint NOT NULL REFERENCES tasks(id),
-  type text NOT NULL CHECK (type IN ('TASK_CHANGE','ALERT_OVERRIDE','SCHEDULE_CHANGE','SHIFT_CHANGE')),
-  status text NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','APPROVED','REJECTED','WITHDRAWN')),
-  requested_by bigint NOT NULL REFERENCES users(id),
-  change_summary text,
-  diff jsonb,                     -- [{field,label,before,after}]
-  override_remark text,
-  created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now()
-);
-CREATE INDEX idx_approvals_task   ON approvals(task_id);
-CREATE INDEX idx_approvals_status ON approvals(status, created_at DESC);
-CREATE TABLE approval_steps (
-  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  approval_id bigint NOT NULL REFERENCES approvals(id) ON DELETE CASCADE,
-  step_no smallint NOT NULL,
-  approver_id bigint NOT NULL REFERENCES users(id),
-  status text NOT NULL DEFAULT 'PENDING' CHECK (status IN ('PENDING','APPROVED','REJECTED','WITHDRAWN')),
-  comment text,
-  decided_at timestamptz,
-  UNIQUE (approval_id, step_no)
-);
+
 
 -- ========== 7. 通知（站內／紀錄）與寄信（發送）拆開 ==========
 CREATE TABLE notification_templates (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   name text NOT NULL,
-  type text NOT NULL CHECK (type IN ('SCHEDULE_REMINDER','CUSTOMER_NOTIFY','EMPLOYEE_DISPATCH','CHANGE_APPROVAL','APPROVAL_RESULT','CHANGE_DIGEST','LICENSE_EXPIRY')),
+  type text NOT NULL CHECK (type IN ('SCHEDULE_REMINDER','CUSTOMER_NOTIFY','EMPLOYEE_DISPATCH','CHANGE_DIGEST','LICENSE_EXPIRY')),
   subject text NOT NULL,
   content text NOT NULL,
   variables text[],

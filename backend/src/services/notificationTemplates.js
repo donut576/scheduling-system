@@ -4,7 +4,7 @@ import { query } from '../db.js';
 import { AppError, ERROR_CODES } from '../utils/response.js';
 import { parseId } from '../utils/validate.js';
 
-const TYPES = ['SCHEDULE_REMINDER', 'CUSTOMER_NOTIFY', 'EMPLOYEE_DISPATCH', 'CHANGE_APPROVAL', 'APPROVAL_RESULT', 'CHANGE_DIGEST', 'LICENSE_EXPIRY'];
+const TYPES = ['SCHEDULE_REMINDER', 'CUSTOMER_NOTIFY', 'EMPLOYEE_DISPATCH', 'CHANGE_DIGEST', 'LICENSE_EXPIRY'];
 // 可編輯欄位（白名單；id、type、name 不開放修改）
 const EDITABLE_FIELDS = ['subject', 'header', 'createdBlock', 'updatedBlock', 'canceledBlock', 'itemBlock', 'footer'];
 // 前端欄位（camelCase）↔ 資料庫欄位（snake_case）

@@ -50,7 +50,7 @@ test('客戶新增／修改／停用：權限、驗證、群組自動計算', as
   const created = await call(base, 'POST', '/customers', admin, BODY);
   assert.equal(created.status, 200);
   const c = (await created.json()).data;
-  assert.deepEqual(c.regions, ['嘉義早', '嘉義晚']);
+  assert.deepEqual(c.regions, ['嘉義']);
   assert.equal((await call(base, 'POST', '/customers', admin, BODY)).status, 422); // 同集團同名
 
   const moved = (await (await call(base, 'PATCH', `/customers/${c.id}`, admin, { city: '台北市', district: '士林區' })).json()).data;

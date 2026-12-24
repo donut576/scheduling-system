@@ -7,7 +7,7 @@ import { getScope, customerScopeCondition, customerInRegionNames, CUSTOMER_REGIO
 import { hasPermission } from '../middleware/permission.js';
 
 export const TASK_TYPES = ['CONTRACT', 'ONETIME', 'ESR','NCS'];
-export const TASK_STATUSES = ['UNSCHEDULED', 'SCHEDULED', 'PENDING_APPROVAL', 'CANCELLED'];
+export const TASK_STATUSES = ['UNSCHEDULED', 'SCHEDULED', 'CANCELLED'];
 
 const LIST_SCHEMA = {
   keyword: { type: 'string', max: 50 },
@@ -37,7 +37,7 @@ export const buildTaskFilter = (filters, scope, { onlyScheduled = false, user = 
   }
   // 已取消的任務只有 SYSADMIN 看得到；只套用在任務列表頁（listTasks），不影響單筆查詢／寫入後的回傳
   if (hideCancelledFromNonAdmin && (!user || user.role !== 'SYSADMIN')) where.push("t.status <> 'CANCELLED'");
-  if (onlyScheduled) where.push("t.status NOT IN ('UNSCHEDULED', 'CANCELLED', 'PENDING_APPROVAL')");
+  if (onlyScheduled) where.push("t.status NOT IN ('UNSCHEDULED', 'CANCELLED')");
   if (filters.keyword) {
     values.push(`%${likeEscape(filters.keyword)}%`);
     const p = `$${values.length}`;

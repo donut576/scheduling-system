@@ -145,7 +145,7 @@ test('看與改的範圍：北區主任可看並代排班桃竹區，主檔只�
   const north = await getScope({ role: 'LEADER', no: 'LDR01' });
   const northData = await getDataScope({ role: 'LEADER', no: 'LDR01' });
   assert.ok(north.regionNames.includes('北早') && north.regionNames.includes('桃竹晚'));
-  assert.ok(!north.regionNames.includes('中區早') && !north.regionNames.includes('嘉義早'));
+  assert.ok(!north.regionNames.includes('中區早') && !north.regionNames.includes('嘉義'));
   assert.ok(northData.regionNames.includes('北早') && !northData.regionNames.includes('桃竹晚'));
   assert.deepEqual(await getScope(admin), { all: true });
   // 副理：dev-sample 讓副理管全部大區，所以看得到全部有效群組；測試大區的群組也在其中

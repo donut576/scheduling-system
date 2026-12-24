@@ -13,7 +13,6 @@ INSERT INTO permissions (code, name) VALUES
   ('task:edit','任務：編輯'),
   ('task:delete','任務：刪除'),
   ('task:export','任務：匯出'),
-  ('task:override_alert','任務：覆蓋警示'),
   ('schedule:view','排班：檢視'),
   ('schedule:edit','排班：編輯'),
   ('schedule:approve','排班：核准'),
@@ -29,8 +28,6 @@ INSERT INTO permissions (code, name) VALUES
   ('notification:view','通知：檢視'),
   ('notification:send','通知：發送'),
   ('notification:manage_template','通知：管理範本'),
-  ('approval:view','核准：檢視'),
-  ('approval:approve','核准：核准'),
   ('pending_customer:view','待排任務：檢視'),
   ('pending_customer:create','待排任務：新增'),
   ('pending_customer:convert','待排任務：排定'),
@@ -40,16 +37,16 @@ INSERT INTO permissions (code, name) VALUES
   ('system:settings','系統：設定'),
   ('employee:reset_password','員工：重設密碼');
 -- ADMIN（行政）：不含 system:audit —— 稽核紀錄只有 SYSADMIN 看得到
-INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.code='ADMIN' AND p.code IN ('task:view','task:create','task:edit','task:delete','task:export','task:override_alert','schedule:view','schedule:edit','schedule:approve','customer:view','customer:create','customer:edit','customer:delete','employee:view','employee:create','employee:edit','employee:delete','employee:reset_password','employee:designate_leave','notification:view','notification:send','notification:manage_template','approval:view','approval:approve','pending_customer:view','pending_customer:create','pending_customer:convert','pending_customer:delete','map:view','system:settings');
-INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.code='MANAGER' AND p.code IN ('schedule:view','schedule:approve','task:view','task:create','task:edit','task:export','task:override_alert','customer:view','customer:create','customer:edit','customer:delete','pending_customer:view','pending_customer:create','pending_customer:convert','pending_customer:delete','employee:view','employee:edit','employee:designate_leave','approval:view','approval:approve','notification:view','notification:send','notification:manage_template','map:view');
-INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.code='LEADER' AND p.code IN ('task:view','task:create','task:edit','task:export','task:override_alert','schedule:view','schedule:edit','customer:view','customer:create','customer:edit','customer:delete','pending_customer:view','pending_customer:create','pending_customer:convert','pending_customer:delete','employee:view','employee:designate_leave','approval:view','notification:view','notification:send','map:view');
+INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.code='ADMIN' AND p.code IN ('task:view','task:create','task:edit','task:delete','task:export','schedule:view','schedule:edit','schedule:approve','customer:view','customer:create','customer:edit','customer:delete','employee:view','employee:create','employee:edit','employee:delete','employee:reset_password','employee:designate_leave','notification:view','notification:send','notification:manage_template','pending_customer:view','pending_customer:create','pending_customer:convert','pending_customer:delete','map:view','system:settings');
+INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.code='MANAGER' AND p.code IN ('schedule:view','schedule:approve','task:view','task:create','task:edit','task:export','customer:view','customer:create','customer:edit','customer:delete','pending_customer:view','pending_customer:create','pending_customer:convert','pending_customer:delete','employee:view','employee:edit','employee:designate_leave','notification:view','notification:send','notification:manage_template','map:view');
+INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.code='LEADER' AND p.code IN ('task:view','task:create','task:edit','task:export','schedule:view','schedule:edit','customer:view','customer:create','customer:edit','customer:delete','pending_customer:view','pending_customer:create','pending_customer:convert','pending_customer:delete','employee:view','employee:designate_leave','notification:view','notification:send','map:view');
 -- 暫時關閉員工(EMPLOYEE/STAFF)的地圖檢視權限，避免地圖 API 使用量暴增；
 -- 待取得 PE 同意後，把 'map:view' 加回下面的清單即可恢復（2026-12-08）
 INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.code='EMPLOYEE' AND p.code IN ('schedule:view','notification:view','customer:view','employee:view','employee:edit');
 -- SYSADMIN：系統維運專用角色，只管稽核紀錄與系統設定，不碰任務/客戶/員工業務資料
 INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.code='SYSADMIN' AND p.code IN ('system:audit','system:settings');
 -- OTHER_STAFF（其他員工）：所有頁面唯讀＋匯出，不能新增/編輯/刪除/核准；map:view 比照上面員工的暫時限制先不給
-INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.code='OTHER_STAFF' AND p.code IN ('task:view','schedule:view','customer:view','employee:view','notification:view','approval:view','pending_customer:view');
+INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.code='OTHER_STAFF' AND p.code IN ('task:view','schedule:view','customer:view','employee:view','notification:view','pending_customer:view');
 INSERT INTO system_settings (key, value, description) VALUES ('notify_default_time','17:00','預設每日通知發送時間（主任沒有自己的設定時使用）');
 
 -- 通知範本預設內容（與 migrate-notification-templates.sql 相同，改文字時兩邊一起改）
@@ -487,8 +484,7 @@ INSERT INTO regions (name, color, zone_id, shift) VALUES
   ('桃竹晚','#8fd3bd',(SELECT id FROM zones WHERE name='桃竹區'),'晚班'),
   ('中區早','#c09569',(SELECT id FROM zones WHERE name='中區'),'早班'),
   ('中區晚','#a87a4d',(SELECT id FROM zones WHERE name='中區'),'晚班'),
-  ('嘉義早','#69a5c0',(SELECT id FROM zones WHERE name='嘉義區'),'早班'),
-  ('嘉義晚','#4a87a3',(SELECT id FROM zones WHERE name='嘉義區'),'晚班'),
+  ('嘉義','#69a5c0',(SELECT id FROM zones WHERE name='嘉義區'),'不分班'),
   ('南區早','#c06984',(SELECT id FROM zones WHERE name='南區'),'早班'),
   ('南區晚','#a24a67',(SELECT id FROM zones WHERE name='南區'),'晚班');
 -- 群組與行政區：先寫進暫存表（district 為 NULL 代表整個縣市），最後展開成每個行政區一列
@@ -603,12 +599,9 @@ INSERT INTO _ra (region_name, city, district) VALUES
   ('中區早','南投縣',NULL),
   ('中區晚','南投縣',NULL);
 INSERT INTO _ra (region_name, city, district) VALUES
-  ('嘉義早','雲林縣',NULL),
-  ('嘉義晚','雲林縣',NULL),
-  ('嘉義早','嘉義市',NULL),
-  ('嘉義晚','嘉義市',NULL),
-  ('嘉義早','嘉義縣',NULL),
-  ('嘉義晚','嘉義縣',NULL);
+  ('嘉義','雲林縣',NULL),
+  ('嘉義','嘉義市',NULL),
+  ('嘉義','嘉義縣',NULL);
 INSERT INTO _ra (region_name, city, district) VALUES
   ('南區早','台南市',NULL),
   ('南區晚','台南市',NULL),
