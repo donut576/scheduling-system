@@ -31,6 +31,7 @@ const TASK_TYPE_COLORS: Record<TaskType, string> = {
   CONTRACT: 'blue',
   ONETIME: 'green',
   ESR: 'volcano',
+  NCS: 'cyan',
 };
 
 /**
@@ -507,8 +508,9 @@ export const UnscheduledTasksPanel: React.FC<UnscheduledTasksPanelProps> = ({
                 ? t('task.contract') || t('schedule.taskTypes.contract') || '合約'
                 : task.taskType === 'ONETIME'
                   ? t('task.onetime') || t('schedule.taskTypes.onetime') || '單次'
-                  : t('task.esr') || t('schedule.taskTypes.esr') || 'ESR';
-
+                  : task.taskType === 'NCS'
+                    ? 'NCS'
+                    : t('task.esr') || t('schedule.taskTypes.esr') || 'ESR';
             const matchedGroup = customerGroups.find(
               (g) =>
                 g.id === task.groupId ||

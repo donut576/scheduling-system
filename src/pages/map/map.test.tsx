@@ -202,6 +202,7 @@ vi.mock('@/queries/useTaskQueries', () => ({
     data: { list: tasks, total: tasks.length, page: 1, pageSize: 1000 },
     isLoading: false,
   }),
+  useUpdateTask: () => ({ mutate: vi.fn(), mutateAsync: vi.fn(), isPending: false }),
 }));
 
 vi.mock('@/queries/useEmployeeQueries', () => ({

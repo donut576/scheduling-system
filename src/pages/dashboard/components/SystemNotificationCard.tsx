@@ -34,6 +34,7 @@ import {
   UnreadSlot,
 } from '../shared';
 import { CANCEL_COLOR } from '../sharedUtils';
+import '../dashboardCards.css';
 
 const PRIMARY = designTokens.colors.primary;
 /** 幾天內到期算「緊急」（紅字） */
@@ -157,6 +158,7 @@ const SystemNotificationCard: React.FC = () => {
   return (
     <Card
       data-testid="system-notification-card"
+      className="dash-fixed-card"
       title={
         <Space size={8}>
           <NotificationOutlined />

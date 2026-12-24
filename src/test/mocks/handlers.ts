@@ -1237,7 +1237,7 @@ const demoTasks: Task[] = [
       },
     ],
     remarks: '緊急臭蟲熱處理防治',
-    status: 'MODIFIED',
+    status: 'SCHEDULED',
     alertStatus: 'CLEAN',
     createdBy: 'emp-001',
     createdAt: '2026-08-02T11:00:00+08:00',
@@ -1341,7 +1341,7 @@ const demoTasks: Task[] = [
       { employeeId: 'emp-staff', employeeName: 'Demo 員工', licenses: ['PEST_CONTROL'] },
     ],
     remarks: '商場打烊後廚區徹底清消',
-    status: 'MODIFIED',
+    status: 'SCHEDULED',
     alertStatus: 'CLEAN',
     createdBy: 'emp-001',
     createdAt: '2026-08-04T11:00:00+08:00',
@@ -1426,7 +1426,7 @@ const demoTasks: Task[] = [
       { employeeId: 'emp-007', employeeName: '李佩珊', licenses: ['SAFETY_6HR'] },
     ],
     remarks: '全廠區年度環境消毒作業（主管已核准）',
-    status: 'MODIFIED',
+    status: 'SCHEDULED',
     isApproved: true,
     alertStatus: 'OVERRIDDEN',
     overrideRemark: '副理核准特種環境作業人員調派',
@@ -1559,7 +1559,7 @@ const demoTasks: Task[] = [
       { employeeId: 'emp-staff', employeeName: 'Demo 員工', licenses: ['PEST_CONTROL'] },
     ],
     remarks: '宴會廳、廚房後場與指定客房深度清消（主任已核准）',
-    status: 'MODIFIED',
+    status: 'SCHEDULED',
     isApproved: true,
     alertStatus: 'CLEAN',
     createdBy: 'emp-001',
@@ -1763,7 +1763,7 @@ const demoTasks: Task[] = [
       { employeeId: 'emp-003', employeeName: '黃俊傑', licenses: ['PEST_CONTROL', 'FIRE_ANT'] },
     ],
     remarks: '調整施作時間與藥劑項目',
-    status: 'MODIFIED',
+    status: 'SCHEDULED',
     alertStatus: 'CLEAN',
     createdBy: 'emp-001',
     createdAt: '2026-08-12T10:00:00+08:00',
@@ -1948,7 +1948,7 @@ const demoTasks: Task[] = [
       { employeeId: 'emp-004', employeeName: '吳建宏', licenses: ['SAFETY_MANAGER_B'] },
     ],
     remarks: '台北松菸商場例行病媒防治',
-    status: 'CONFIRMED',
+    status: 'SCHEDULED',
     alertStatus: 'CLEAN',
     createdBy: 'emp-leader',
     createdAt: '2026-09-01T09:00:00+08:00',
@@ -2483,7 +2483,7 @@ const applyTaskUpdate = (existing: Task, data: Partial<TaskFormData>): Task => {
   } else if (existing.status === 'UNSCHEDULED') {
     newStatus = 'SCHEDULED';
   } else {
-    newStatus = 'MODIFIED';
+    newStatus = 'SCHEDULED';
   }
 
   return {
@@ -4647,7 +4647,7 @@ export const handlers = [
       updated.status = 'SCHEDULED';
       updated.isApproved = true;
     } else {
-      updated.status = 'MODIFIED';
+      updated.status = 'SCHEDULED';
       updated.isApproved = false;
     }
 
@@ -4872,10 +4872,7 @@ export const handlers = [
     // 將 mockTasks 中已排班的任務動態轉為 ScheduleEvent 並與 mockScheduleEvents 合併去重
     const taskEvents: ScheduleEvent[] = mockTasks
       .filter(
-        (t) =>
-          (t.status === 'SCHEDULED' || t.status === 'MODIFIED') &&
-          t.date &&
-          (t.startTime || t.timeMode === 'FLEXIBLE'),
+        (t) => t.status === 'SCHEDULED' && t.date && (t.startTime || t.timeMode === 'FLEXIBLE'),
       )
       .map((t) => {
         const { groupName, branchName } = resolveGroupBranchNames(t.groupId, t.branchId);
@@ -5650,7 +5647,7 @@ export const handlers = [
       // 管理員/組長核准後，將關聯任務之 isApproved 設為 true（狀態仍為「更改」，字體在任務列表轉為藍色）
       mockTasks = mockTasks.map((t) =>
         t.id === approval.taskId
-          ? { ...t, status: 'MODIFIED', isApproved: true, updatedAt: new Date().toISOString() }
+          ? { ...t, status: 'SCHEDULED', isApproved: true, updatedAt: new Date().toISOString() }
           : t,
       );
     }

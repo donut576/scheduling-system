@@ -48,12 +48,8 @@ const getTaskStatusLabel = (status: TaskStatus, t: (key: string) => string): str
       return t('task.statusScheduled');
     case 'UNSCHEDULED':
       return t('task.statusUnscheduled');
-    case 'MODIFIED':
-      return t('task.statusModified');
     case 'CANCELLED':
       return t('task.statusCancelled');
-    case 'CONFIRMED':
-      return t('task.statusConfirmed');
     case 'PENDING_APPROVAL':
       return t('task.statusPendingApproval');
     default:
@@ -81,6 +77,9 @@ const getRouteLabel = (route: string | undefined, t: (key: string) => string): s
     第六路: t('task.routes.route6'),
     第七路: t('task.routes.route7'),
     第八路: t('task.routes.route8'),
+    第九路: t('task.routes.route9'),
+    第十路: t('task.routes.route10'),
+    第十一路: t('task.routes.route11'),
   };
   return routeMap[route] ?? route;
 };
@@ -89,12 +88,6 @@ const getTaskExportColumns = (t: (key: string) => string): ExcelColumn<Task>[] =
   {
     header: t('task.status'),
     key: (record) => {
-      if (record.status === 'MODIFIED') {
-        const approvedSuffix = record.isApproved
-          ? ` (${t('approval.status.approved')})`
-          : ` (${t('approval.status.pending')})`;
-        return `${t('task.statusModified')}${approvedSuffix}`;
-      }
       return getTaskStatusLabel(record.status, t);
     },
     width: 16,
@@ -216,16 +209,6 @@ function baseColumns(
                 </div>
               </Tooltip>
             </div>
-          );
-        }
-        if (record.status === 'MODIFIED') {
-          return (
-            <Tag
-              color={record.isApproved ? '#1677FF' : '#F5222D'}
-              style={{ color: '#ffffff', fontWeight: 600 }}
-            >
-              {getTaskStatusLabel('MODIFIED', t)}
-            </Tag>
           );
         }
         const config = TASK_STATUS_MAP[value as TaskStatus];
@@ -401,25 +384,14 @@ function baseColumns(
  * Validates: Requirements 16.1
  */
 function renderTaskCard(record: Task, t: (key: string) => string) {
-  const isApproved = Boolean(record.isApproved);
+  const tagLabel = getTaskStatusLabel(record.status, t);
   const cardClassName =
     record.status === 'CANCELLED'
       ? 'row-task-cancelled'
       : record.rejectReason
         ? 'row-modified-pending'
-        : record.status === 'MODIFIED'
-          ? isApproved
-            ? 'row-modified-approved'
-            : 'row-modified-pending'
-          : '';
-  const tagColor =
-    record.status === 'MODIFIED'
-      ? isApproved
-        ? '#1677FF'
-        : '#F5222D'
-      : TASK_STATUS_MAP[record.status]?.color;
-  const tagLabel = getTaskStatusLabel(record.status, t);
-
+        : '';
+  const tagColor = TASK_STATUS_MAP[record.status]?.color;
   return (
     <Card
       size="small"
@@ -893,9 +865,6 @@ function TaskPage() {
     if (record.rejectReason) {
       return 'row-modified-pending';
     }
-    if (record.status === 'MODIFIED') {
-      return record.isApproved ? 'row-modified-approved' : 'row-modified-pending';
-    }
     return '';
   }, []);
 
@@ -959,7 +928,7 @@ function TaskPage() {
         onCancel={handleModalClose}
         footer={null}
         width={980}
-        destroyOnClose
+        destroyOnHidden
       >
         {modalOpen && (
           <TaskForm

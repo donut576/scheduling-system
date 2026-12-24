@@ -1022,7 +1022,7 @@ const PendingCustomerPage: FC = () => {
           open={modalOpen}
           onCancel={handleModalCancel}
           width={980}
-          destroyOnClose
+          destroyOnHidden
           footer={null}
         >
           <Form form={form} layout="vertical">
@@ -1298,7 +1298,7 @@ const PendingCustomerPage: FC = () => {
           open={convertModalOpen}
           onCancel={handleConvertCancel}
           width={980}
-          destroyOnClose
+          destroyOnHidden
           footer={null}
         >
           {convertingRecord && (

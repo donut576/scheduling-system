@@ -47,8 +47,15 @@ export interface Customer {
   licenseRestrictions?: string[];
   licenseRestrictionNote?: string;
   remarks?: string;
+  /** 地圖定位狀態（由後端提供） */
+  geocodeStatus?: GeocodeStatus;
+  /** 定位精度（Google 回傳的 location_type） */
+  geocodeAccuracy?: string;
+  /** 定位失敗原因（Google 回傳的錯誤代碼，例如 ZERO_RESULTS） */
+  geocodeError?: string;
 }
-
+/** 地圖定位狀態：PENDING 待定位／OK 已定位／LOW_ACCURACY 低精度／FAILED 失敗／MANUAL 手動座標 */
+export type GeocodeStatus = 'PENDING' | 'OK' | 'LOW_ACCURACY' | 'FAILED' | 'MANUAL';
 /** 客戶群組（可包含多個分店/場域） */
 export interface CustomerGroup {
   id: string;

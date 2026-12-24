@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react';
 import { Drawer, Layout } from 'antd';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import { useAppStore } from '@/stores/useAppStore';
 import { useDictStore } from '@/stores/useDictStore';
 import SideMenu from './SideMenu';
@@ -21,6 +21,8 @@ const { Content } = Layout;
 const MainLayout: React.FC = () => {
   const { sidebarCollapsed, setSidebarCollapsed } = useAppStore();
   const loadDict = useDictStore((state) => state.loadDict);
+  // 儀表板的卡片自己有白底，外框不再加白底，讓問候語直接放在灰色背景上
+  const isDashboard = useLocation().pathname === '/dashboard';
 
   // 進入系統（已登入）時，從後端載入班別等下拉選單選項
   useEffect(() => {
@@ -74,8 +76,8 @@ const MainLayout: React.FC = () => {
         <Content
           style={{
             margin: 16,
-            padding: 24,
-            background: '#fff',
+            padding: isDashboard ? '8px 8px 24px' : 24,
+            background: isDashboard ? 'transparent' : '#fff',
             borderRadius: 8,
             minHeight: 280,
           }}

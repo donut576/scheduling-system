@@ -44,7 +44,7 @@ const ForgotPasswordModal: FC<Props> = ({ open, onClose }) => {
     <Modal
       open={open}
       onCancel={handleClose}
-      destroyOnClose
+      destroyOnHidden
       width={420}
       footer={null}
       title={

@@ -188,12 +188,14 @@ describe('TaskForm integration - 完整任務建立流程', () => {
     await user.click(await screen.findByTestId(`employee-tag-${testEmployee.id}`));
 
     // 內容：至少勾選一項
-    await user.click(screen.getByRole('checkbox', { name: 'P' }));
+    await user.click(screen.getByRole('checkbox', { name: '空噴' }));
 
     // 儲存 - 觸發前端預檢 (Requirement 3.7)
     await user.click(screen.getByRole('button', { name: '儲存' }));
 
-    // 預檢有違規只顯示警告，不阻擋：onSubmit 會直接被呼叫（沒有特許流程）
+    // 預檢有違規（單日工時超過 10 小時）會跳出確認視窗，按「確認仍要儲存」才送出
+    await user.click(await screen.findByRole('button', { name: '確認仍要儲存' }));
+
     // 成功：onSubmit 被呼叫並帶有正確的表單資料
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
 

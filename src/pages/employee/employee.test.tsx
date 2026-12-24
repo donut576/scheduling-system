@@ -158,7 +158,7 @@ describe('EmployeePage', () => {
       expect(screen.getByTestId('employee-card-e2')).toBeInTheDocument();
       expect(screen.getByText('王大明')).toBeInTheDocument();
       expect(screen.getByText('李小華')).toBeInTheDocument();
-      expect(screen.getByText('員工編號：E001')).toBeInTheDocument();
+      expect(screen.queryByText(/員工編號：/)).not.toBeInTheDocument();
       expect(screen.getAllByText('指定排休：').length).toBeGreaterThanOrEqual(1);
       expect(screen.getByText('2025-01-01')).toBeInTheDocument();
       expect(screen.getByText('手機：0912-345-678')).toBeInTheDocument();
@@ -299,7 +299,7 @@ describe('EmployeePage', () => {
       });
     });
 
-    it('offers 其他人員 as a position', async () => {
+    it('offers 其他員工 as a position', async () => {
       const user = userEvent.setup();
       render(<EmployeePage />);
 
@@ -307,7 +307,7 @@ describe('EmployeePage', () => {
       const modal = screen.getByRole('dialog');
       await user.click(within(modal).getAllByRole('combobox')[0]!);
 
-      expect(await screen.findByTitle('其他人員')).toBeInTheDocument();
+      expect(await screen.findByTitle('其他員工')).toBeInTheDocument();
     });
 
     it('lets a 主任 pick several groups and sends them all', async () => {
@@ -368,7 +368,7 @@ describe('EmployeePage', () => {
       expect(within(modal).queryByText('組別')).not.toBeInTheDocument();
     });
 
-    it.each(['行政', '其他人員'])('%s does not belong to any group', async (label) => {
+    it.each(['行政', '其他員工'])('%s does not belong to any group', async (label) => {
       const user = userEvent.setup();
       render(<EmployeePage />);
 
@@ -618,8 +618,8 @@ describe('EmployeePage', () => {
       render(<EmployeePage />);
 
       expect(screen.getByText('員工個人資料')).toBeInTheDocument();
-      expect(screen.getByText('此欄位僅限主任以上職位編輯')).toBeInTheDocument();
-      expect(screen.getByText('儲存個人資料')).toBeInTheDocument();
+      expect(screen.getByText(/指定排休」與「證照」欄位僅供查看/)).toBeInTheDocument();
+      expect(screen.queryByText('儲存個人資料')).not.toBeInTheDocument();
     });
   });
 });

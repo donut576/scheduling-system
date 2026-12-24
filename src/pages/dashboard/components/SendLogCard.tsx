@@ -222,6 +222,7 @@ const SendLogCard: React.FC = () => {
   return (
     <Card
       data-testid="send-log-card"
+      className="dash-fixed-card"
       title={
         <Space size={8}>
           <SendOutlined />

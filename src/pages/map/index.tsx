@@ -1,8 +1,19 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { FC } from 'react';
 import { useLocation } from 'react-router-dom';
-import { Card, DatePicker, Empty, message, Select, Space, Tag, TimePicker, Typography } from 'antd';
-import { UnorderedListOutlined } from '@ant-design/icons';
+import {
+  Card,
+  DatePicker,
+  Empty,
+  message,
+  Popover,
+  Select,
+  Space,
+  Tag,
+  TimePicker,
+  Typography,
+} from 'antd';
+import { ClockCircleOutlined, UnorderedListOutlined } from '@ant-design/icons';
 import '../dashboard/dashboardCards.css';
 import { hexToTint } from '../dashboard/sharedUtils';
 import { formatMonthDayWeek } from '../dashboard/personalTasks';
@@ -65,7 +76,15 @@ const MapPage: FC = () => {
   const user = useUserStore((state) => state.user);
   // 現場專員與約聘員工（登入角色皆為 STAFF）僅能看到自己被指派的任務
   const isStaff = user?.role === 'STAFF';
-  const { data: taskData } = useTaskList({ page: 1, pageSize: 1000, startDate, endDate });
+  // 主任只看自己轄區的任務：車次由任務所屬轄區的主任安排，互看轄區的任務不顯示
+  const isLeader = user?.role === 'LEADER';
+  const { data: taskData } = useTaskList({
+    page: 1,
+    pageSize: 1000,
+    startDate,
+    endDate,
+    ...(isLeader ? { ownRegionsOnly: true } : {}),
+  });
   const { data: employeeData } = useEmployeeList({ page: 1, pageSize: 1000 });
 
   const customers = useMemo(() => customerData?.list ?? [], [customerData]);
@@ -107,6 +126,14 @@ const MapPage: FC = () => {
         { groupId, branchId },
       ),
     [customers, tasksByBranchId, groupId, branchId],
+  );
+  // 有任務但沒有座標的地點：地圖上畫不出來，列在摘要旁提醒
+  const customersWithoutCoords = useMemo(
+    () =>
+      filteredCustomers.filter(
+        (c) => typeof c.latitude !== 'number' || typeof c.longitude !== 'number',
+      ),
+    [filteredCustomers],
   );
 
   const markerColorByCustomerId = useMemo(() => {
@@ -282,6 +309,32 @@ const MapPage: FC = () => {
             ? t('map.summary', { tasks: taskCount, places: filteredCustomers.length })
             : t('map.empty')}
         </Text>
+        {taskCount > 0 && customersWithoutCoords.length > 0 && (
+          <Popover
+            title="以下地點沒有座標，地圖上不會顯示"
+            content={
+              <div style={{ maxHeight: 240, overflow: 'auto', minWidth: 220 }}>
+                {customersWithoutCoords.map((c) => (
+                  <div key={c.id} style={{ padding: '2px 0' }}>
+                    {c.groupName}
+                    {c.branchName ? ` · ${c.branchName}` : ''}
+                  </div>
+                ))}
+                <div style={{ marginTop: 8, color: '#8c8c8c', fontSize: 12 }}>
+                  請到「客戶資料」修正地址或手動輸入座標
+                </div>
+              </div>
+            }
+          >
+            <Tag
+              color="orange"
+              style={{ marginLeft: 8, cursor: 'pointer' }}
+              data-testid="map-no-coords"
+            >
+              {`${customersWithoutCoords.length} 個地點沒有座標`}
+            </Tag>
+          </Popover>
+        )}
       </div>
 
       <div
@@ -333,6 +386,7 @@ const MapPage: FC = () => {
                 </div>
                 {group.items.map((task) => {
                   const customer = customerByBranchId.get(task.branchId);
+                  const flexible = task.timeMode === 'FLEXIBLE';
                   const routeColor =
                     (customer && markerColorByCustomerId[customer.id]) || ECOLAB_BLUE;
                   return (
@@ -342,13 +396,20 @@ const MapPage: FC = () => {
                       data-testid={`map-task-row-${task.id}`}
                     >
                       <div
-                        className="dash-block"
-                        style={{ background: hexToTint(routeColor, 0.18) }}
+                        className={flexible ? 'dash-block dash-block-flex' : 'dash-block'}
+                        style={{ background: hexToTint(routeColor, 0.18), color: '#1F2933' }}
                         data-testid={`map-task-row-time-${task.id}`}
                       >
-                        <span className="dash-block-n" style={{ color: '#1F2933' }}>
-                          {task.startTime.replace(':', '')}
-                        </span>
+                        {flexible ? (
+                          <>
+                            <ClockCircleOutlined style={{ fontSize: 17 }} />
+                            <span className="dash-block-s">彈性</span>
+                          </>
+                        ) : (
+                          <span className="dash-block-n">
+                            {(task.startTime ?? '').replace(':', '') || '—'}
+                          </span>
+                        )}
                       </div>
                       <div style={{ flex: 1, minWidth: 0 }}>
                         <div

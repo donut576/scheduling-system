@@ -4,7 +4,6 @@ import {
   Form,
   DatePicker,
   Radio,
-  Checkbox,
   Select,
   Space,
   Button,
@@ -80,7 +79,7 @@ export const CopyScheduleModal: React.FC<CopyScheduleModalProps> = ({
         source: [sStart, sEnd],
         target: [sStart.add(durationDays + 1, 'day'), sEnd.add(durationDays + 1, 'day')],
         employeeScope: 'all',
-        taskTypes: ['CONTRACT', 'ONETIME'],
+        taskTypes: 'CONTRACT',
       });
     }
   }, [open, defaultSourceRange, form]);
@@ -142,7 +141,7 @@ export const CopyScheduleModal: React.FC<CopyScheduleModalProps> = ({
         sourceEndDate: srcEnd.format('YYYY-MM-DD'),
         targetStartDate: tgtStart.format('YYYY-MM-DD'),
         targetEndDate: tgtEnd.format('YYYY-MM-DD'),
-        taskTypes: values.taskTypes as TaskType[],
+        taskTypes: [values.taskTypes as TaskType],
         area: values.employeeScope === 'area' ? values.area : undefined,
         employeeIds: values.employeeScope === 'custom' ? values.employeeIds : undefined,
       };
@@ -192,7 +191,7 @@ export const CopyScheduleModal: React.FC<CopyScheduleModalProps> = ({
         </Button>,
       ]}
       width={560}
-      destroyOnClose
+      destroyOnHidden
     >
       <Alert
         message={
@@ -338,15 +337,16 @@ export const CopyScheduleModal: React.FC<CopyScheduleModalProps> = ({
             </span>
           }
           name="taskTypes"
-          rules={[{ required: true, message: '請至少選擇一種任務類型' }]}
+          rules={[{ required: true, message: '請選擇任務類型' }]}
         >
-          <Checkbox.Group>
+          <Radio.Group>
             <Space size="large">
-              <Checkbox value="CONTRACT">{t('task.contract') || '合約常態單'}</Checkbox>
-              <Checkbox value="ONETIME">{t('task.onetime') || '單次任務'}</Checkbox>
-              <Checkbox value="ESR">{t('task.esr') || 'ESR 急件'}</Checkbox>
+              <Radio value="CONTRACT">{t('task.contract') || '合約'}</Radio>
+              <Radio value="ONETIME">{t('task.onetime') || '單次'}</Radio>
+              <Radio value="ESR">{t('task.esr') || 'ESR'}</Radio>
+              <Radio value="NCS">NCS</Radio>
             </Space>
-          </Checkbox.Group>
+          </Radio.Group>
         </Form.Item>
       </Form>
     </Modal>

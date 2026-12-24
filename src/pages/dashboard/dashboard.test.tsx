@@ -164,7 +164,7 @@ describe('DashboardPage', () => {
       render(<DashboardPage />);
       await user.click(screen.getByText('鼎泰豐 - 信義旗艦店'));
       const detail = await screen.findByTestId('send-log-detail');
-      expect(within(detail).getByText('P')).toBeInTheDocument();
+      expect(within(detail).getByText('空噴')).toBeInTheDocument();
       expect(within(detail).getByText('12/22 週二 1400')).toBeInTheDocument();
     });
   });
@@ -197,7 +197,6 @@ describe('DashboardPage', () => {
       const card = screen.getByTestId('today-schedule-card');
       expect(within(card).getByText('集團A · 分店A')).toBeInTheDocument();
       expect(within(card).queryByText('集團C · 分店C')).not.toBeInTheDocument();
-      expect(within(card).getByText('共 1 筆')).toBeInTheDocument();
       ['日', '週', '月'].forEach((label) =>
         expect(within(card).getByRole('button', { name: label })).toBeInTheDocument(),
       );

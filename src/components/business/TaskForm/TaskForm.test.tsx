@@ -197,9 +197,9 @@ describe('TaskForm', () => {
     expect(screen.getByRole('combobox', { name: '結束時間 (小時)' })).toBeInTheDocument();
     expect(screen.getByRole('spinbutton', { name: '人數需求' })).toBeInTheDocument();
     // 內容 is rendered as checkboxes (mocked useDictStore contents: P/R/S)
-    expect(screen.getByRole('checkbox', { name: 'P' })).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'R' })).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'S' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: '空噴' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: '鼠害巡檢' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: '補蠅燈巡檢' })).toBeInTheDocument();
     expect(screen.getByLabelText('備註')).toBeInTheDocument();
     expect(screen.getByTestId('employee-select')).toBeInTheDocument();
   });

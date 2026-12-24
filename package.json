@@ -27,7 +27,7 @@
     "@tanstack/react-query-devtools": "^5.101.4",
     "@vercel/analytics": "^2.0.1",
     "@vercel/speed-insights": "^2.0.0",
-    "antd": "^5.22.0",
+    "antd": "^5.25.0",
     "axios": "^1.19.0",
     "dayjs": "^1.11.21",
     "i18next": "^26.3.6",

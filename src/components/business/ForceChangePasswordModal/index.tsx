@@ -88,7 +88,7 @@ const ForceChangePasswordModal: FC = () => {
       keyboard={false}
       footer={null}
       width={420}
-      destroyOnClose
+      destroyOnHidden
     >
       <Alert
         type="warning"

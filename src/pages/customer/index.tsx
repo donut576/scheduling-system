@@ -18,6 +18,7 @@ import { useTranslation } from 'react-i18next';
 import BaseTable, { type ColumnDef, type QueryResult } from '@/components/base/BaseTable';
 import BaseSearchForm, { type SearchFieldConfig } from '@/components/base/BaseSearchForm';
 import BaseModal from '@/components/base/BaseModal';
+import { GeocodePanel, GeocodeStatusTag } from '@/components/business/GeocodeStatus';
 import {
   useCustomerList,
   useCustomerGroups,
@@ -25,6 +26,7 @@ import {
   useUpdateCustomer,
   useDeleteCustomer,
 } from '@/queries/useCustomerQueries';
+import { useUserStore } from '@/stores/useUserStore';
 import { usePermissionStore } from '@/stores/usePermissionStore';
 import { LICENSE_TYPE_MAP } from '@/constants/licenseTypes';
 import { getGroupColor } from '@/utils/groupColor';
@@ -51,6 +53,9 @@ const DEFAULT_FILTERS: CustomerListParams = { page: 1, pageSize: 18 };
 type CustomerFormValues = CustomerFormData & {
   backup?: Partial<BackupContact>;
   notifyEmailsText?: string;
+  /** 手動座標（編輯視窗「地圖定位」區塊），兩個都填才會送出 */
+  manualLat?: number;
+  manualLng?: number;
 };
 
 /** 證照限制下拉選項的代碼：無、需專技、需一般安全衛生6小時、其他（可複選，「無」不能和其他並存） */
@@ -154,6 +159,7 @@ function renderCustomerCard(
   onDelete: (record: Customer) => void,
   t: (key: string) => string,
   canDelete = true,
+  isStaff = false,
 ) {
   const avatarColor = getGroupColor(record.regions?.[0] ?? record.groupId ?? record.groupName);
   const notifyCount = record.notifyEmails?.length ?? 0;
@@ -161,7 +167,7 @@ function renderCustomerCard(
   return (
     <Card
       hoverable
-      className="management-card customer-management-card"
+      className={`management-card customer-management-card${isStaff ? ' customer-card-fixed' : ''}`}
       data-testid={`customer-card-${record.id}`}
     >
       <Space direction="vertical" size={12} style={{ width: '100%' }}>
@@ -193,19 +199,21 @@ function renderCustomerCard(
           )}
         </Space>
         <div className="management-card-info management-card-address">{record.address}</div>
+        <GeocodeStatusTag customer={record} block />
         <div className="management-card-info">
           <div>{`${t('customer.contactName')}：${record.contactName}`}</div>
           <div>{`${t('customer.contactPhoneShort')}：${record.contactPhone}`}</div>
           {record.contactMobile && (
             <div>{`${t('customer.contactMobile')}：${record.contactMobile}`}</div>
           )}
-          {record.contactEmail && (
+          {/* 員工不顯示信箱（聯絡信箱、通知信箱） */}
+          {!isStaff && record.contactEmail && (
             <div>{`${t('customer.contactEmail')}：${record.contactEmail}`}</div>
           )}
           {backupsOf(record).map((b, i) => (
             <div key={`${b.name}-${i}`}>{`${t('customer.backupContact')}：${backupText(b)}`}</div>
           ))}
-          {notifyCount > 0 && (
+          {!isStaff && notifyCount > 0 && (
             <div>
               {t('customer.notifyEmails')}：
               {t('customer.notifyEmailsCount').replace('{{count}}', String(notifyCount))}
@@ -261,6 +269,8 @@ const CustomerPage: FC = () => {
       return Promise.resolve();
     },
   });
+  // 員工（現場人員）看客戶總覽：不顯示信箱，卡片固定高度
+  const isStaff = useUserStore((state) => state.user?.role === 'STAFF');
   const hasCustomerCreate = usePermissionStore((state) => state.hasPermission('customer:create'));
   const hasCustomerEdit = usePermissionStore((state) => state.hasPermission('customer:edit'));
   const hasCustomerDelete = usePermissionStore((state) => state.hasPermission('customer:delete'));
@@ -370,6 +380,8 @@ const CustomerPage: FC = () => {
         licenseRestrictions,
         licenseRestrictionNote: record.licenseRestrictionNote,
         remarks: record.remarks,
+        manualLat: undefined,
+        manualLng: undefined,
       });
       setModalOpen(true);
     },
@@ -451,6 +463,12 @@ const CustomerPage: FC = () => {
       remarks: values.remarks?.trim(),
     };
 
+    // 手動座標：兩個都有填才送（只填一個不算）；沒填就不送，讓後端照地址自動定位
+    if (typeof values.manualLat === 'number' && typeof values.manualLng === 'number') {
+      payload.latitude = values.manualLat;
+      payload.longitude = values.manualLng;
+    }
+
     if (!editingCustomer) {
       const check = checkCustomerDuplicate(payload.groupName, payload.branchName, customerGroups);
 
@@ -503,6 +521,12 @@ const CustomerPage: FC = () => {
       key: 'branchName',
       width: 120,
       ellipsis: true,
+      // 定位狀態標籤放前面，地址太長被截斷時也看得到
+      render: (_: unknown, record: Customer) => (
+        <>
+          <GeocodeStatusTag customer={record} /> {record.address}
+        </>
+      ),
       exportHeader: t('customer.branchName'),
       exportKey: 'branchName',
     },
@@ -638,7 +662,9 @@ const CustomerPage: FC = () => {
           ) : undefined
         }
         onRowClick={hasCustomerEdit ? handleEditClick : undefined}
-        cardRender={(record) => renderCustomerCard(record, handleDelete, t, hasCustomerDelete)}
+        cardRender={(record) =>
+          renderCustomerCard(record, handleDelete, t, hasCustomerDelete, isStaff)
+        }
         cardLayout="always"
         rowKey="id"
         onPaginationChange={(page, pageSize) => setFilters((prev) => ({ ...prev, page, pageSize }))}
@@ -730,6 +756,13 @@ const CustomerPage: FC = () => {
             requiredMessage={t('customer.addressRequired')}
             placeholder={t('customer.addressPlaceholder')}
           />
+          {editingCustomer && (
+            <GeocodePanel
+              customer={editingCustomer}
+              canEdit={hasCustomerEdit}
+              onUpdated={setEditingCustomer}
+            />
+          )}
           <Form.Item
             name="contactName"
             label={t('customer.contactName')}

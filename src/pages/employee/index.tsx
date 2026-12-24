@@ -304,9 +304,6 @@ function renderEmployeeCard(
               <div className="management-card-title" title={record.name}>
                 {record.name}
               </div>
-              <div className="management-card-subtitle">
-                {t('employee.employeeNo')}：{record.employeeNo}
-              </div>
             </div>
           </Space>
           {canDelete && (
@@ -463,14 +460,8 @@ const EmployeePage: FC = () => {
     list.forEach((e) => {
       if (e.name && !optionsMap.has(`name-${e.name}`)) {
         optionsMap.set(`name-${e.name}`, {
-          label: `${e.name} (${e.employeeNo || '員工'})`,
+          label: e.name,
           value: e.name,
-        });
-      }
-      if (e.employeeNo && !optionsMap.has(`no-${e.employeeNo}`)) {
-        optionsMap.set(`no-${e.employeeNo}`, {
-          label: `${e.employeeNo} (${e.name})`,
-          value: e.employeeNo,
         });
       }
     });

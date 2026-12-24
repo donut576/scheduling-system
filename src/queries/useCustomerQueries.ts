@@ -119,6 +119,22 @@ export function useUpdateCustomer() {
   });
 }
 
+/** 重新定位客戶座標；成功後刷新客戶與任務（地圖會用到） */
+export function useRetryGeocode() {
+  const queryClient = useQueryClient();
+
+  return useMutation<Customer, Error, string>({
+    mutationFn: async (id) => {
+      const response = await customerApi.retryGeocode(id);
+      return response.data.data;
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: customerKeys.all });
+      queryClient.invalidateQueries({ queryKey: taskKeys.all });
+    },
+  });
+}
+
 /**
  * 刪除客戶的變更（mutation）hook。
  * 成功後會讓客戶列表查詢的快取失效。

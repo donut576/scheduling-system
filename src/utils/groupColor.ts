@@ -26,6 +26,7 @@ export const AREA_COLOR_MAP: Record<string, string> = {
   北早: '#7a69c0',
   北一晚: '#5d4ba8',
   北二晚: '#9a8bd6',
+  北午: '#CBB2E8',
   桃一早: '#69c0a5',
   桃二早: '#4fa88c',
   桃竹晚: '#8fd3bd',
@@ -41,6 +42,7 @@ export const AREA_COLOR_MAP: Record<string, string> = {
 const GROUP_NAMES_9 = [
   '北一晚',
   '北二晚',
+  '北午晚',
   '桃一早',
   '桃二早',
   '桃竹晚',

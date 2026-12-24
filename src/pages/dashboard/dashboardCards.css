@@ -1,34 +1,31 @@
+/* 日／週／月：分開的膠囊，未選灰底、選中深色白字 */
 .dash-chip-track {
   display: flex;
-  gap: 2px;
-  background: #f0f0f0;
-  border-radius: 999px;
-  padding: 3px;
+  gap: 12px; /* 膠囊之間的距離，想再開一點就加大 */
   margin-bottom: 10px;
 }
 .dash-chip {
-  flex: 1;
+  min-width: 72px;
+  padding: 6px 20px;
   border: 0;
-  cursor: pointer;
-  padding: 6px 0;
   border-radius: 999px;
-  font-size: 13px;
-  background: transparent;
+  cursor: pointer;
+  font-size: 14px;
+  background: #f0f0f0;
   color: #262626;
   transition:
     background 0.15s,
     color 0.15s;
 }
 .dash-chip:hover {
-  background: rgba(0, 0, 0, 0.06);
+  background: #e4e4e4;
 }
 .dash-chip:active {
-  background: rgba(0, 0, 0, 0.1);
+  background: #d9d9d9;
 }
-/* 選中的分頁：系統主色（src/styles/tokens.ts 的 primary）＋白字 */
 .dash-chip[aria-pressed='true'],
 .dash-chip[aria-pressed='true']:hover {
-  background: #005eb8;
+  background: #262626;
   color: #fff;
 }
 .dash-row {
@@ -39,20 +36,69 @@
 .dash-row:hover {
   background: #fafafa;
 }
-.dash-nav-btn {
-  border: 0;
-  background: transparent;
-  cursor: pointer;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  color: #595959;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
+.dash-range-nav .ant-typography {
+  font-size: 15px;
+  white-space: nowrap;
 }
-.dash-nav-btn:hover {
-  background: #f0f0f0;
+/* 日／週／月小分段：灰色軌道，選中深色白字 */
+.dash-seg {
+  flex: none;
+  display: flex;
+  gap: 2px;
+  height: 40px;
+  padding: 3px;
+  box-sizing: border-box;
+  background: #eceef1;
+  border-radius: 999px;
+}
+.dash-seg-item {
+  min-width: 40px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #4b5563;
+  font-size: 15px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    color 0.15s;
+}
+.dash-seg-item:hover {
+  color: #262626;
+}
+.dash-seg-item[aria-pressed='true'] {
+  background: #262626;
+  color: #fff;
+}
+/* 手機：維持同一列，字、按鈕縮小才放得下 */
+@media (max-width: 480px) {
+  .dash-range-bar {
+    gap: 6px;
+  }
+  .dash-range-nav {
+    height: 34px;
+    padding: 0 2px;
+  }
+  .dash-range-nav .ant-typography {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 13px;
+  }
+  .dash-range-nav .dash-nav-btn {
+    width: 24px;
+    height: 24px;
+  }
+  .dash-seg {
+    height: 34px;
+  }
+  .dash-seg-item {
+    min-width: 28px;
+    padding: 0 6px;
+    font-size: 13px;
+  }
 }
 
 /* 任務列：左側色條 + 邊框 + hover 陰影 */
@@ -291,7 +337,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 6px;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 500;
   color: #262626;
 }
@@ -300,7 +346,7 @@
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  margin-top: 5px;
+  margin-top: 10px;
   font-size: 12px;
   color: #8c8c8c;
 }
@@ -523,4 +569,149 @@
 .dash-mail-head:hover .dash-chevron,
 .dash-group:hover .dash-chevron {
   color: #262626;
+}
+
+/* ── 固定高度卡片（個人任務、近期任務異動）：卡片高度固定，內容超過時在卡片內捲動 ── */
+.dash-fixed-card {
+  --dash-card-height: 600px; /* 電腦版卡片高度，想調整改這裡 */
+  height: var(--dash-card-height);
+  display: flex;
+  flex-direction: column;
+}
+
+.dash-fixed-card > .ant-card-head {
+  flex: none;
+}
+
+.dash-fixed-card > .ant-card-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+}
+
+@media (max-width: 767px) {
+  .dash-fixed-card {
+    --dash-card-height: 520px; /* 手機版卡片高度 */
+  }
+}
+
+/* 固定高度卡片的捲軸：細、淡，滑鼠移到卡片上才出現 */
+.dash-fixed-card > .ant-card-body {
+  scrollbar-width: thin; /* 細捲軸 */
+  scrollbar-color: transparent transparent; /* 平常看不到 */
+  transition: scrollbar-color 0.2s;
+}
+
+.dash-fixed-card:hover > .ant-card-body {
+  scrollbar-color: rgba(0, 0, 0, 0.15) transparent; /* 滑過時淡淡的灰 */
+}
+
+/* Safari 不支援上面的寫法，另外設定 */
+.dash-fixed-card > .ant-card-body::-webkit-scrollbar {
+  width: 6px;
+}
+
+.dash-fixed-card > .ant-card-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.dash-fixed-card > .ant-card-body::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 3px;
+}
+
+.dash-fixed-card:hover > .ant-card-body::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.15);
+}
+/* 發送紀錄放在固定高度卡片裡時，改由卡片捲動，清單本身不再限高（避免兩層捲軸） */
+.dash-fixed-card .dash-scroll {
+  max-height: none;
+  overflow: visible;
+  margin-right: 0;
+  padding: 0;
+}
+
+/* ── 個人任務：日期列＋範圍切換（同一列） ── */
+.dash-range-bar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 4px 0 12px;
+}
+.dash-range-nav {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 40px;
+  padding: 0 8px;
+  background: #f5f6f8;
+  border-radius: 999px;
+}
+.dash-range-btn {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: #262626;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.dash-range-btn:hover {
+  background: #3a3a3a;
+}
+
+/* 上一段／下一段箭頭：透明圓形按鈕 */
+.dash-nav-btn {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #595959;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.dash-nav-btn:hover {
+  background: rgba(0, 0, 0, 0.06);
+}
+/* 任務列第二行：施作內容標籤，可換行 */
+.dash-d1-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  margin-top: 6px;
+}
+
+/* 近期任務異動：手機上把右邊的異動時間移到第一行，店名才能用整列寬度 */
+.dash-notify-inline {
+  display: none;
+}
+@media (max-width: 480px) {
+  .dash-notify-side {
+    display: none;
+  }
+  .dash-notify-inline {
+    display: inline;
+    margin-left: auto;
+  }
+  .dash-change-name {
+    flex-basis: 100%;
+  }
+  .dash-d1--change {
+    row-gap: 0;
+    line-height: 1.4;
+  }
 }

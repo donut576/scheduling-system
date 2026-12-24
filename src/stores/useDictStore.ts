@@ -88,9 +88,14 @@ export const useDictStore = create<DictState>()(
       storage: createJSONStorage(() => localStorage),
       partialize: (state) => ({
         shifts: state.shifts,
-        routes: state.routes,
         groups: state.groups,
         version: state.version,
+      }),
+      // 路次是程式內的固定選項，不用瀏覽器存的舊清單（之前存過的也忽略）
+      merge: (persisted, current) => ({
+        ...current,
+        ...(persisted as Partial<typeof current>),
+        routes: current.routes,
       }),
     },
   ),

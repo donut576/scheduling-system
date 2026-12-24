@@ -190,6 +190,9 @@ const TaskForm: React.FC<TaskFormProps> = ({ mode, initialData, onSubmit, onCanc
       第六路: t('task.routes.route6'),
       第七路: t('task.routes.route7'),
       第八路: t('task.routes.route8'),
+      第九路: t('task.routes.route9'),
+      第十路: t('task.routes.route10'),
+      第十一路: t('task.routes.route11'),
     };
     return routes.map((opt) => ({
       label: routeMap[String(opt.value)] ?? opt.label,
@@ -200,9 +203,11 @@ const TaskForm: React.FC<TaskFormProps> = ({ mode, initialData, onSubmit, onCanc
   const localizedContents = useMemo(() => {
     const contentMap: Record<string, string> = {
       P: t('task.contents.P'),
+      RESIDUAL: t('task.contents.RESIDUAL'),
+      SPOT: t('task.contents.SPOT'),
       R: t('task.contents.R'),
       S: t('task.contents.S'),
-      NCS: t('task.contents.NCS'),
+      STERILIZE: t('task.contents.STERILIZE'),
       TERMITE: t('task.contents.TERMITE'),
       FIRE_ANT: t('task.contents.FIRE_ANT'),
       BED_BUG: t('task.contents.BED_BUG'),

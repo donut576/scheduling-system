@@ -1109,7 +1109,7 @@ const SchedulePage: FC = () => {
             <div>{`${t('task.shift')}: ${detailRows.shift}`}</div>
             <div>{`${t('task.assignees')}: ${detailRows.assignees}`}</div>
             <div>{`${t('schedule.detailContent')}: ${detailRows.contents}`}</div>
-            {event.extendedProps?.isMakeup && (
+            {!isStaff && user?.role !== 'OTHER_STAFF' && event.extendedProps?.isMakeup && (
               <div style={{ color: '#ffe58f', fontWeight: 600 }}>
                 改期補做（原預定日期：{event.extendedProps.originalDate || '未指定'}）
                 {event.extendedProps.makeupReason ? ` - ${event.extendedProps.makeupReason}` : ''}
@@ -1508,7 +1508,7 @@ const SchedulePage: FC = () => {
                           }
                         }}
                         allowClear={false}
-                        style={{ width: 140 }}
+                        style={{ width: 150 }}
                       />
                     ) : (
                       <RangePicker
@@ -1516,7 +1516,7 @@ const SchedulePage: FC = () => {
                         value={[dayjs(dateRange.start), dayjs(dateRange.end)]}
                         onChange={handlePeriodChange}
                         allowClear={false}
-                        style={{ width: 230 }}
+                        style={{ width: 'min(280px, calc(100vw - 180px))' }}
                       />
                     )}
                     <Button
@@ -1731,7 +1731,9 @@ const SchedulePage: FC = () => {
                     ? 'blue'
                     : viewingTask.taskType === 'ONETIME'
                       ? 'green'
-                      : 'purple'
+                      : viewingTask.taskType === 'NCS'
+                        ? 'cyan'
+                        : 'purple'
                 }
                 style={{ margin: 0, fontWeight: 600 }}
               >
@@ -1739,7 +1741,9 @@ const SchedulePage: FC = () => {
                   ? '合約'
                   : viewingTask.taskType === 'ONETIME'
                     ? '單次'
-                    : 'ESR'}
+                    : viewingTask.taskType === 'NCS'
+                      ? 'NCS'
+                      : 'ESR'}
               </Tag>
             )}
           </div>
@@ -1763,7 +1767,7 @@ const SchedulePage: FC = () => {
           </div>
         }
         width={500}
-        destroyOnClose
+        destroyOnHidden
       >
         {viewingTask && (
           <div
@@ -1915,7 +1919,7 @@ const SchedulePage: FC = () => {
         onCancel={handleEditClose}
         footer={null}
         width={980}
-        destroyOnClose
+        destroyOnHidden
       >
         {(taskDetail || (selectedEvent?.extendedProps as unknown as { task?: Task })?.task) && (
           <TaskForm

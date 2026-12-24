@@ -4,7 +4,8 @@
  * 顯示漢堡選單按鈕（開啟 Sidebar Drawer）、品牌名稱、語言切換下拉選單，
  * 以及使用者資訊下拉選單（含員工編號、職位、登出按鈕）。
  */
-import React from 'react';
+import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Layout, Button, Dropdown, Space, Typography } from 'antd';
 import { DownOutlined, LogoutOutlined, MenuOutlined, UserOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
@@ -28,6 +29,9 @@ const AppHeader: React.FC = () => {
   const { t } = useTranslation();
   const { toggleSidebar } = useAppStore();
   const { user, logout } = useUserStore();
+
+  // 使用者選單是否展開；展開時在畫面上加一層半透明陰影
+  const [userMenuOpen, setUserMenuOpen] = useState(false);
 
   const roleDisplay = user?.role ? (ROLE_LABEL_MAP[user.role] ?? user.role) : '-';
 
@@ -69,9 +73,11 @@ const AppHeader: React.FC = () => {
         />
       </div>
       <Space size={8} style={{ marginLeft: 'auto' }}>
-        {/* 使用者資訊下拉選單：顯示姓名/員工編號/職位（不可點選），並提供登出按鈕 */}
+        {/* 使用者資訊下拉選單：顯示姓名/職位（不可點選），並提供登出按鈕 */}
         <Dropdown
           trigger={['click']}
+          open={userMenuOpen}
+          onOpenChange={setUserMenuOpen}
           menu={{
             items: [
               {
@@ -80,7 +86,6 @@ const AppHeader: React.FC = () => {
                 label: (
                   <Space direction="vertical" size={2} style={{ minWidth: 180 }}>
                     <Text strong>{user?.name ?? '-'}</Text>
-                    <Text type="secondary">{`${t('employee.employeeNo')}：${user?.employeeNo ?? '-'}`}</Text>
                     <Text type="secondary">{`${t('employee.position')}：${roleDisplay}`}</Text>
                   </Space>
                 ),
@@ -106,6 +111,16 @@ const AppHeader: React.FC = () => {
           </Button>
         </Dropdown>
       </Space>
+      {/* 使用者選單展開時的背景陰影（z-index 低於下拉選單 1050），點陰影即關閉 */}
+      {userMenuOpen &&
+        createPortal(
+          <div
+            className="user-menu-mask"
+            data-testid="user-menu-mask"
+            onClick={() => setUserMenuOpen(false)}
+          />,
+          document.body,
+        )}
     </Header>
   );
 };

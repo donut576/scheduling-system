@@ -57,6 +57,9 @@ export const customerApi = {
   update: (id: string, data: Partial<CustomerFormData>) =>
     apiInstance.patch<ApiResponse<Customer>>(`/customers/${id}`, data),
 
+  // 重新定位：依目前地址重新查詢座標（手動座標的客戶不會重查）
+  retryGeocode: (id: string) => apiInstance.post<ApiResponse<Customer>>(`/customers/${id}/geocode`),
+
   // 刪除指定 id 的客戶資料
   delete: (id: string) => apiInstance.delete<ApiResponse<null>>(`/customers/${id}`),
 };

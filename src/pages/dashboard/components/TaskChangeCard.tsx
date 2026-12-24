@@ -40,6 +40,7 @@ import {
 } from '../shared';
 import { ACTION_META, contentLabel, timeText, type TaskAction } from '../sharedUtils';
 import { formatMonthDayWeek } from '../personalTasks';
+import '../dashboardCards.css';
 
 const TYPE_TO_ACTION: Record<string, TaskAction> = {
   TASK_CREATED: 'CREATED',
@@ -190,6 +191,7 @@ const TaskChangeCard: React.FC = () => {
   return (
     <Card
       data-testid="recent-notifications-card"
+      className="dash-fixed-card"
       title={
         <Space size={8}>
           <SwapOutlined />
@@ -230,9 +232,13 @@ const TaskChangeCard: React.FC = () => {
               <div style={{ flex: 1, minWidth: 0 }}>
                 {p ? (
                   <>
-                    <div className="dash-d1">
+                    <div className="dash-d1 dash-d1--change">
                       <span className="dash-d1-time">{timeText(p.time, p.flexible)}</span>
-                      <span>
+                      {/* 手機才顯示：異動時間放在第一行右邊 */}
+                      <span className="dash-notify-inline">
+                        <TimeText>{formatNotifyTime(n.createdAt)}</TimeText>
+                      </span>
+                      <span className="dash-change-name">
                         {p.groupName} · {p.branchName}
                       </span>
                     </div>
@@ -246,7 +252,10 @@ const TaskChangeCard: React.FC = () => {
                   <div className="dash-d1">{n.subject}</div>
                 )}
               </div>
-              <span style={{ alignSelf: 'flex-start' }}>
+              <span
+                className={p ? 'dash-notify-side' : undefined}
+                style={{ alignSelf: 'flex-start' }}
+              >
                 <TimeText>{formatNotifyTime(n.createdAt)}</TimeText>
               </span>
             </div>

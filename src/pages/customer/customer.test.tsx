@@ -52,6 +52,7 @@ vi.mock('@/queries/useCustomerQueries', () => ({
   useCreateCustomer: vi.fn(),
   useUpdateCustomer: vi.fn(),
   useDeleteCustomer: vi.fn(),
+  useRetryGeocode: () => ({ mutateAsync: vi.fn(), isPending: false }),
 }));
 
 import {

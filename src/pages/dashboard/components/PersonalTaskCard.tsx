@@ -60,11 +60,13 @@ const assigneeColor = (a: PersonalTask['assignees'][number]) =>
 const taskColor = (task: PersonalTask, fallback: string) =>
   task.regionColor ?? (task.assignees[0] ? assigneeColor(task.assignees[0]) : fallback);
 
-const TaskRow: React.FC<{ task: PersonalTask; selfId?: string; onClick: () => void }> = ({
-  task,
-  selfId,
-  onClick,
-}) => {
+const TaskRow: React.FC<{
+  task: PersonalTask;
+  onClick: () => void;
+  /** 主任／副理的今日班表要看是誰去；員工的個人任務不列施作同仁（點開詳細再看） */
+  showAssignees?: boolean;
+  selfId?: string;
+}> = ({ task, onClick, showAssignees = false, selfId }) => {
   // 時間塊底色：任務所屬群組（轄區＋班別）的顏色；沒有時沿用第一位施作同仁的顏色
   const accent = taskColor(task, '#d9d9d9');
   return (
@@ -82,20 +84,27 @@ const TaskRow: React.FC<{ task: PersonalTask; selfId?: string; onClick: () => vo
           <span className="dash-d1-name">
             {task.groupName} · {task.branchName}
           </span>
-          {task.contents.map((c) => (
-            <ContentTag key={c}>{c}</ContentTag>
-          ))}
         </div>
-        <div className="dash-d2">
-          <Avatar.Group size={22}>
-            {task.assignees.map((a) => (
-              <Avatar key={a.employeeId} style={{ background: assigneeColor(a), fontSize: 11 }}>
-                {a.employeeName.slice(-1)}
-              </Avatar>
+        {/* 施作內容（空噴、鼠害巡檢…）放店名下方，放不下就換行；施作同仁點開詳細再看 */}
+        {task.contents.length > 0 && (
+          <div className="dash-d1-tags">
+            {task.contents.map((c) => (
+              <ContentTag key={c}>{c}</ContentTag>
             ))}
-          </Avatar.Group>
-          <span>{formatAssigneeNames(task.assignees, selfId)}</span>
-        </div>
+          </div>
+        )}
+        {showAssignees && (
+          <div className="dash-d2">
+            <Avatar.Group size={22}>
+              {task.assignees.map((a) => (
+                <Avatar key={a.employeeId} style={{ background: assigneeColor(a), fontSize: 11 }}>
+                  {a.employeeName.slice(-1)}
+                </Avatar>
+              ))}
+            </Avatar.Group>
+            <span>{formatAssigneeNames(task.assignees, selfId)}</span>
+          </div>
+        )}
       </div>
     </div>
   );
@@ -288,47 +297,25 @@ const PersonalTaskCard: React.FC<Props> = ({ variant }) => {
         </Space>
       }
       data-testid="today-schedule-card"
+      className="dash-fixed-card"
       styles={{ body: { paddingTop: 8 } }}
     >
       {variant === 'personal' && (
         <>
-          <div className="dash-chip-track">
-            {RANGE_OPTIONS.map((o) => (
+          {/* 日期列與範圍切換放同一列：左邊上一段／日期／下一段，右邊選日、週、月 */}
+          <div className="dash-range-bar">
+            <div className="dash-range-nav">
               <button
-                key={o.value}
                 type="button"
-                className="dash-chip"
-                aria-pressed={range === o.value}
-                onClick={() => {
-                  setRange(o.value);
-                  setOffset(0);
-                }}
+                className="dash-nav-btn"
+                aria-label="上一段"
+                onClick={() => setOffset((v) => v - 1)}
               >
-                {o.label}
+                <LeftOutlined />
               </button>
-            ))}
-          </div>
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr auto 1fr',
-              alignItems: 'center',
-              marginBottom: 8,
-            }}
-          >
-            <button
-              type="button"
-              className="dash-nav-btn"
-              aria-label="上一段"
-              style={{ justifySelf: 'start' }}
-              onClick={() => setOffset((v) => v - 1)}
-            >
-              <LeftOutlined />
-            </button>
-            <Text strong data-testid="range-label">
-              {info.label}
-            </Text>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8, justifySelf: 'end' }}>
+              <Text strong data-testid="range-label">
+                {info.label}
+              </Text>
               <button
                 type="button"
                 className="dash-nav-btn"
@@ -337,6 +324,23 @@ const PersonalTaskCard: React.FC<Props> = ({ variant }) => {
               >
                 <RightOutlined />
               </button>
+            </div>
+            {/* 日／週／月：小分段按鈕，點一下就切換 */}
+            <div className="dash-seg" role="group" aria-label="顯示範圍">
+              {RANGE_OPTIONS.map((o) => (
+                <button
+                  key={o.value}
+                  type="button"
+                  className="dash-seg-item"
+                  aria-pressed={range === o.value}
+                  onClick={() => {
+                    setRange(o.value);
+                    setOffset(0);
+                  }}
+                >
+                  {o.label}
+                </button>
+              ))}
             </div>
           </div>
         </>
@@ -351,13 +355,25 @@ const PersonalTaskCard: React.FC<Props> = ({ variant }) => {
               {g.date === today && <span className="dash-today-tag">今天</span>}
             </div>
             {g.items.map((t) => (
-              <TaskRow key={t.id} task={t} selfId={user?.id} onClick={() => setSelected(t)} />
+              <TaskRow
+                key={t.id}
+                task={t}
+                showAssignees={variant === 'today'}
+                selfId={user?.id}
+                onClick={() => setSelected(t)}
+              />
             ))}
           </div>
         ))
       ) : (
         tasks.map((t) => (
-          <TaskRow key={t.id} task={t} selfId={user?.id} onClick={() => setSelected(t)} />
+          <TaskRow
+            key={t.id}
+            task={t}
+            showAssignees={variant === 'today'}
+            selfId={user?.id}
+            onClick={() => setSelected(t)}
+          />
         ))
       )}
       {/* 打開時才掛載，才會去抓客戶／員工資料 */}
