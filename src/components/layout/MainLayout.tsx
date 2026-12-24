@@ -3,6 +3,7 @@ import { Drawer, Layout } from 'antd';
 import { Outlet, useLocation } from 'react-router-dom';
 import { useAppStore } from '@/stores/useAppStore';
 import { useDictStore } from '@/stores/useDictStore';
+import { useRegionAreas } from '@/queries/useRegionQueries';
 import SideMenu from './SideMenu';
 import AppHeader from './AppHeader';
 import MapFloatingButton from './MapFloatingButton';
@@ -28,6 +29,9 @@ const MainLayout: React.FC = () => {
   useEffect(() => {
     void loadDict();
   }, [loadDict]);
+
+  // 進入系統時先載入轄區群組（含資料庫設定的群組顏色），群組標籤、班表、地圖的顏色都以它為準
+  useRegionAreas();
 
   // 元件掛載時預設收合側邊選單，避免進入頁面時 Drawer 自動展開
   useEffect(() => {

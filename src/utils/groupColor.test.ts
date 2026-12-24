@@ -9,6 +9,9 @@ import {
   assignGroupColors,
   getGroupColor,
   resetGroupColorRegistry,
+  registerRegionColors,
+  resetRegionColors,
+  getRegionColor,
   GROUP_COLOR_PALETTE,
   AREA_COLOR_MAP,
 } from './groupColor';
@@ -144,5 +147,32 @@ describe('PE 新規則 12 個群組的顏色', () => {
   it('名稱帶其他字也能比對（例如「北一晚 大夜班」）；北一晚不會被「北早」搶走', () => {
     expect(getGroupColor('北一晚 大夜班')).toBe(AREA_COLOR_MAP['北一晚']);
     expect(getGroupColor('桃竹晚')).toBe(AREA_COLOR_MAP['桃竹晚']);
+  });
+});
+
+describe('資料庫的群組顏色（regions.color）優先', () => {
+  beforeEach(() => resetRegionColors());
+
+  it('登記後改用資料庫顏色，寫死名單沒有的群組（北午）也有固定顏色', () => {
+    registerRegionColors([
+      { name: '北午', color: '#c9b6e4' },
+      { name: '北早', color: '#111111' },
+    ]);
+    expect(getGroupColor('北午')).toBe('#c9b6e4');
+    expect(getGroupColor('北早')).toBe('#111111');
+    expect(getGroupColor('北午 主任')).toBe('#c9b6e4');
+  });
+
+  it('資料庫沒有的群組照舊用寫死名單；數字 id 不會被誤認成群組名稱', () => {
+    registerRegionColors([{ name: '北午', color: '#c9b6e4' }]);
+    expect(getRegionColor('北一晚')).toBe(AREA_COLOR_MAP['北一晚']);
+    expect(getRegionColor('不存在的群組')).toBeUndefined();
+    expect(getGroupColor('3')).not.toBe('#c9b6e4');
+  });
+
+  it('清空後回到寫死名單', () => {
+    registerRegionColors([{ name: '北早', color: '#111111' }]);
+    resetRegionColors();
+    expect(getGroupColor('北早')).toBe(AREA_COLOR_MAP['北早']);
   });
 });

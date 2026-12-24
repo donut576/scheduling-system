@@ -105,7 +105,51 @@ export function assignGroupColors(groupIds: string[]): Map<string, string> {
 
   return colorMap;
 }
+/**
+ * 資料庫的群組顏色（regions.color）：群組名稱 → 色碼。
+ * 登入後載入 GET /regions/areas 時由 registerRegionColors() 登記；
+ * 在轄區範圍頁新增、改名、改色後，那支 API 會重新載入，這裡也會跟著更新。
+ * 有登記到的群組一律以資料庫顏色為準，查不到才用下面寫死的名單。
+ */
+const dbRegionColors = new Map<string, string>();
+/** 比對用的名稱清單，長的放前面（例如「北一晚」要先於「北早」比對） */
+let dbRegionNames: string[] = [];
 
+const normalizeName = (s: string) => String(s).trim().replace(/臺/g, '台');
+
+/** 登記資料庫的群組顏色（整份取代） */
+export function registerRegionColors(regions: { name: string; color?: string | null }[]): void {
+  dbRegionColors.clear();
+  for (const r of regions) {
+    if (r?.name && r.color) dbRegionColors.set(normalizeName(r.name), r.color);
+  }
+  dbRegionNames = [...dbRegionColors.keys()].sort((a, b) => b.length - a.length);
+}
+
+/** 清空資料庫群組顏色（測試用） */
+export function resetRegionColors(): void {
+  dbRegionColors.clear();
+  dbRegionNames = [];
+}
+
+/** 從資料庫顏色找：先完全相同，再找「包含群組名稱」的字串 */
+const lookupDbColor = (text: string): string | undefined => {
+  if (dbRegionColors.size === 0) return undefined;
+  const exact = dbRegionColors.get(text);
+  if (exact) return exact;
+  const hit = dbRegionNames.find((name) => text.includes(name));
+  return hit ? dbRegionColors.get(hit) : undefined;
+};
+
+/**
+ * 依群組名稱取顏色：資料庫顏色優先，其次是寫死的名單；都找不到回 undefined
+ * （不會像 getGroupColor 一樣從調色盤硬給一個顏色，方便呼叫端改用別的依據）。
+ */
+export function getRegionColor(name?: string | null): string | undefined {
+  if (!name) return undefined;
+  const text = normalizeName(name);
+  return lookupDbColor(text) ?? AREA_COLOR_MAP[text];
+}
 /**
  * 模組層級的顏色註冊表，用於在整個應用程式生命週期中記憶（memoize）顏色指派結果，
  * 確保同一個群組識別碼一旦指派過顏色後，之後查詢都會回傳相同顏色，
@@ -125,8 +169,10 @@ let registryNextIndex = 0;
  */
 export function getGroupColor(groupId: string): string {
   if (!groupId) return AREA_COLOR_MAP['台北'] || '#7a69c0';
-
-  const text = String(groupId).trim().replace(/臺/g, '台');
+  const text = normalizeName(groupId);
+  // 資料庫的群組顏色優先（轄區範圍頁設定的顏色）
+  const dbColor = lookupDbColor(text);
+  if (dbColor) return dbColor;
   const matched9 = GROUP_NAMES_9.find((name) => text.includes(name));
   if (matched9) return AREA_COLOR_MAP[matched9] as string;
   if (

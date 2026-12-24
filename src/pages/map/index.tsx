@@ -26,7 +26,7 @@ import { useCustomerList } from '@/queries/useCustomerQueries';
 import { useEmployeeList } from '@/queries/useEmployeeQueries';
 import { useTaskList, useUpdateTask } from '@/queries/useTaskQueries';
 import { filterCustomersByLocation, filterTasksByTime } from '@/utils/mapFilter';
-import { getGroupColor, AREA_COLOR_MAP } from '@/utils/groupColor';
+import { getGroupColor, getRegionColor } from '@/utils/groupColor';
 import { ROUTE_OPTIONS, ROUTE_BADGE_LABEL } from '@/constants/taskStatus';
 import type { Customer } from '@/types/customer';
 import type { Task } from '@/types/task';
@@ -140,9 +140,7 @@ const MapPage: FC = () => {
     const employeeColorById = new Map(
       employees.map((employee) => [
         employee.id,
-        (employee.area && AREA_COLOR_MAP[employee.area]) ||
-          employee.groupColor ||
-          getGroupColor(employee.groupId),
+        getRegionColor(employee.area) || employee.groupColor || getGroupColor(employee.groupId),
       ]),
     );
     return Object.fromEntries(
@@ -152,7 +150,7 @@ const MapPage: FC = () => {
         );
         const assigneeId = task?.assignees[0]?.employeeId;
         const color =
-          (customer.regions?.[0] && AREA_COLOR_MAP[customer.regions[0]]) ||
+          getRegionColor(customer.regions?.[0]) ||
           (assigneeId && employeeColorById.get(assigneeId)) ||
           getGroupColor(customer.groupId) ||
           ECOLAB_BLUE;
