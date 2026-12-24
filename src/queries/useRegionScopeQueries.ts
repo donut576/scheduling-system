@@ -9,6 +9,9 @@ import axios from 'axios';
 import { message } from 'antd';
 import { regionScopeApi } from '@/api/regionScope';
 import { regionKeys } from './useRegionQueries';
+import { customerKeys } from './useCustomerQueries';
+import { taskKeys } from './useTaskQueries';
+import { scheduleKeys } from './useScheduleQueries';
 import type { RegionScopeData, RegionScopeGroup, Zone } from '@/types/regionScope';
 
 export const regionScopeKeys = {
@@ -38,6 +41,10 @@ function useWrite<TInput>(run: (input: TInput) => Promise<unknown>) {
     onSuccess: () => {
       // 其他頁面的轄區下拉選單（useRegionAreas）快取 10 分鐘，這裡改了就要一起重抓
       void qc.invalidateQueries({ queryKey: regionKeys.all });
+      // 客戶的責任轄區、任務與班表的轄區名稱和顏色都依轄區範圍算出來，也要重抓
+      void qc.invalidateQueries({ queryKey: customerKeys.all });
+      void qc.invalidateQueries({ queryKey: taskKeys.all });
+      void qc.invalidateQueries({ queryKey: scheduleKeys.all });
       return qc.invalidateQueries({ queryKey: regionScopeKeys.all });
     },
     onError: (error) => {
