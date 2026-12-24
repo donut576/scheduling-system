@@ -264,9 +264,9 @@ CREATE TABLE tasks (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   customer_id bigint NOT NULL REFERENCES customers(id),
   series_id bigint REFERENCES recurrence_series(id),
-  task_type text NOT NULL CHECK (task_type IN ('CONTRACT','ONETIME','ESR')),
+  task_type text NOT NULL CHECK (task_type IN ('CONTRACT','ONETIME','ESR','NCS')),
   status text NOT NULL DEFAULT 'UNSCHEDULED'
-    CHECK (status IN ('UNSCHEDULED','SCHEDULED','MODIFIED','CONFIRMED','PENDING_APPROVAL','CANCELLED')),
+    CHECK (status IN ('UNSCHEDULED','SCHEDULED', 'PENDING_APPROVAL','CANCELLED')),
   alert_status text NOT NULL DEFAULT 'CLEAN' CHECK (alert_status IN ('CLEAN','VIOLATED','OVERRIDDEN','REJECTED')),
   task_date date,
   time_mode text NOT NULL DEFAULT 'FIXED' CHECK (time_mode IN ('FIXED','FLEXIBLE')),

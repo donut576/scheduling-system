@@ -6,8 +6,8 @@ import { AppError, ERROR_CODES } from '../utils/response.js';
 import { getScope, customerScopeCondition, customerInRegionNames, CUSTOMER_REGION_JOIN, taskAssignedToMe } from './scope.js';
 import { hasPermission } from '../middleware/permission.js';
 
-export const TASK_TYPES = ['CONTRACT', 'ONETIME', 'ESR'];
-export const TASK_STATUSES = ['UNSCHEDULED', 'SCHEDULED', 'MODIFIED', 'CONFIRMED', 'PENDING_APPROVAL', 'CANCELLED'];
+export const TASK_TYPES = ['CONTRACT', 'ONETIME', 'ESR','NCS'];
+export const TASK_STATUSES = ['UNSCHEDULED', 'SCHEDULED', 'PENDING_APPROVAL', 'CANCELLED'];
 
 const LIST_SCHEMA = {
   keyword: { type: 'string', max: 50 },
@@ -18,6 +18,7 @@ const LIST_SCHEMA = {
   area: { type: 'string', max: 20 },
   groupId: { type: 'string', max: 18 },
   branchId: { type: 'string', max: 18 },
+  ownRegionsOnly: { type: 'enum', values: ['true', 'false'] },
 };
 
 // LIKE 的特殊符號要跳脫，避免使用者輸入 % 或 _ 變成萬用字元
@@ -50,6 +51,18 @@ export const buildTaskFilter = (filters, scope, { onlyScheduled = false, user = 
   if (filters.area) {
     values.push([filters.area]);
     where.push(customerInRegionNames('c', `$${values.length}`));
+  }
+  // 主任只看自己負責轄區的任務（地圖用：車次由該轄區主任安排，互看轄區的任務不顯示）。
+  // 任務有轄區就比對任務的轄區；舊任務沒有轄區時，改用客戶地址所在的轄區判斷。其他角色不受影響。
+  if (filters.ownRegionsOnly === 'true' && user?.role === 'LEADER' && user.no) {
+    values.push(user.no);
+    const p = `$${values.length}`;
+    const own = `SELECT rl.region_id FROM region_leaders rl JOIN users ou ON ou.id = rl.user_id WHERE ou.employee_no = ${p}
+      UNION SELECT ur.region_id FROM user_regions ur JOIN users ou ON ou.id = ur.user_id WHERE ou.employee_no = ${p}
+      UNION SELECT ou.region_id FROM users ou WHERE ou.employee_no = ${p} AND ou.region_id IS NOT NULL`;
+    where.push(`(t.region_id IN (${own}) OR (t.region_id IS NULL AND EXISTS (
+      SELECT 1 FROM region_areas ra WHERE ra.region_id IN (${own})
+        AND ra.city = c.city AND (ra.district IS NULL OR ra.district = c.district))))`);
   }
   if (filters.groupId) add('g.id = ?::bigint', parseId(filters.groupId));
   if (filters.branchId) add('c.id = ?::bigint', parseId(filters.branchId));

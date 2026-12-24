@@ -121,7 +121,7 @@ test('過去的任務不擋停用', async (t) => {
   const customer = await pool.query('SELECT id FROM customers ORDER BY id LIMIT 1');
   const task = await pool.query(
     `INSERT INTO tasks (customer_id, task_type, status, task_date, time_mode, remarks)
-     VALUES ($1, 'ONETIME', 'CONFIRMED', current_date - 30, 'FLEXIBLE', $2) RETURNING id`,
+     VALUES ($1, 'ONETIME', 'SCHEDULED', current_date - 30, 'FLEXIBLE', $2) RETURNING id`,
     [customer.rows[0].id, NO]);
   await pool.query('INSERT INTO task_assignees (task_id, user_id) VALUES ($1, $2::bigint)', [task.rows[0].id, emp.id]);
   assert.equal((await call(base, 'DELETE', `/employees/${emp.id}`, admin)).status, 200);

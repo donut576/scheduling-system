@@ -112,7 +112,8 @@ const employeeResources = async (q, scope) => {
     LEFT JOIN regions rg ON rg.id = u.region_id LEFT JOIN shifts sh ON sh.id = u.shift_id
     WHERE ${where.join(' AND ')} ORDER BY rg.name NULLS LAST, sh.id NULLS LAST, u.employee_no`, values);
   return rows.rows.map((r) => {
-    const tag = [r.region, r.shift].filter(Boolean).join(' ');
+    // 轄區名稱已含班別（北早、北一晚…），只寫轄區；沒有轄區的才寫班別
+    const tag = r.region || r.shift || '';
     return { id: String(r.id), employeeNo: r.employee_no, title: tag ? `${r.name} (${tag})` : r.name, groupColor: r.color || undefined };
   });
 };
@@ -160,7 +161,11 @@ export const getSchedule = async (user, rawQuery) => {
   const colorOf = new Map(colors.rows.map((r) => [String(r.id), r.color || undefined]));
   const reasonOf = new Map(alerts.rows.map((r) => [String(r.task_id), r.reason]));
 
-  const baseEvents = inRange.map(({ row, range }) => {
+  // 改期補做只給主任（含）以上看；一般員工、其他員工的回應拿掉補做相關欄位
+  const hideMakeup = ['STAFF', 'OTHER_STAFF'].includes(user?.role);
+
+  const baseEvents = inRange.map(({ row: rawRow, range }) => {
+    const row = hideMakeup ? { ...rawRow, is_makeup: false, original_date: null, makeup_reason: null } : rawRow;
     const assignees = rel.assignees.get(row.id) || [];
     const region = rel.regions.get(String(row.id));
     const task = mapTask(row, { contents: rel.contents.get(row.id) || [], assignees, series: rel.series.get(row.series_id) || null, region });

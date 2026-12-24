@@ -22,7 +22,7 @@ export const RETRY_MINUTES = 10;          // 失敗後隔多久重試
 const LOCK_ID = 7302;
 
 const ACTION_TEXT = { CREATED: '新增', UPDATED: '修改', CANCELED: '取消' };
-const CONTENT_LABEL = { TERMITE: '白蟻', FIRE_ANT: '火蟻', BED_BUG: '臭蟲', VEHICLE_MAINTENANCE: '車輛保養', TRAINING: '培訓', OTHER: '其他' };
+const CONTENT_LABEL = { P: '空噴', RESIDUAL: '殘效', SPOT: '點藥', R: '鼠害巡檢', S: '補蠅燈巡檢', STERILIZE: '滅菌', TERMITE: '白蟻', FIRE_ANT: '火蟻', BED_BUG: '臭蟲', VEHICLE_MAINTENANCE: '車輛保養', TRAINING: '培訓', OTHER: '其他' };
 // 後端異動欄位 → 信裡的中文（開始、結束、時間型態都算「時間」；換分店、改地址都算「地址」）
 const FIELD_LABEL = { date: '日期', timeMode: '時間', startTime: '時間', endTime: '時間', timeRemark: '彈性說明', branchId: '地址', address: '地址', contents: '內容', remarks: '備註', assignees: '施作同仁' };
 

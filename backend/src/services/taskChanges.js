@@ -6,13 +6,13 @@ import { upsertTaskNotification } from './inAppNotifications.js';
 // 之後由「站內通知」與「每日合併寄信」讀這張表，不需要再去比對任務。
 //
 // 規則：
-// - 只有「已排班」的任務（SCHEDULED／MODIFIED／CONFIRMED）才會通知；待排、待核准、已取消都視為「看不到」。
+// - 只有「已排班」的任務（SCHEDULED）才會通知；待排、待核准、已取消都視為「看不到」。
 // - 變成看得到 → 所有收件人 CREATED；變成看不到（取消、移回待排）→ 所有收件人 DELETED。
 // - 一直看得到但內容有變 → 兩邊都在的收件人 UPDATED；只在新的 → CREATED；只在舊的（被換掉）→ DELETED。
 // - 收件人：任務的施作同仁（EMPLOYEE）＋客戶的聯絡人（CUSTOMER）。
 // 最後實際標成「新增／修改／取消」，要等寄出時比對「上次寄出的版本」才決定，這裡只記事實。
 
-export const VISIBLE_STATUSES = ['SCHEDULED', 'MODIFIED', 'CONFIRMED'];
+export const VISIBLE_STATUSES = ['SCHEDULED'];
 
 // 員工只在這些欄位變動時才算「修改」；客戶看不到施作同仁，所以 assignees 只對員工算
 const TASK_FIELDS = ['branchId', 'date', 'timeMode', 'startTime', 'endTime', 'timeRemark', 'address', 'contents', 'remarks'];
