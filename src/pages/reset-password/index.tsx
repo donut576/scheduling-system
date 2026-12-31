@@ -28,7 +28,7 @@ const ResetPasswordPage: FC = () => {
   const token = params.get('token') ?? '';
   const [form] = Form.useForm<FormValues>();
   const [state, setState] = useState<LinkState>(token ? 'checking' : 'invalid');
-  const [employeeNo, setEmployeeNo] = useState('');
+  const [email, setEmail] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -38,7 +38,7 @@ const ResetPasswordPage: FC = () => {
       .checkResetToken(token)
       .then((res) => {
         if (cancelled) return;
-        setEmployeeNo(res.data.data.employeeNo);
+        setEmail(res.data.data.email);
         setState('valid');
       })
       .catch(() => {
@@ -105,7 +105,7 @@ const ResetPasswordPage: FC = () => {
             <Title level={4} style={{ marginTop: 0 }}>
               設定新密碼
             </Title>
-            <Text type="secondary">員工編號：{employeeNo}</Text>
+            <Text type="secondary">帳號：{email}</Text>
             <Form<FormValues>
               form={form}
               layout="vertical"

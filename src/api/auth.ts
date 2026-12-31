@@ -30,11 +30,17 @@ export const authApi = {
 
   // 開啟信件連結時，先確認連結是否有效，並取得員工編號
   checkResetToken: (token: string) =>
-    apiInstance.get<ApiResponse<{ employeeNo: string }>>('/auth/reset-password/check', {
+    apiInstance.get<ApiResponse<{ email: string }>>('/auth/reset-password/check', {
       params: { token },
     }),
 
   // 用信件連結設定新密碼
   resetPassword: (data: ResetPasswordRequest) =>
     apiInstance.post<ApiResponse<null>>('/auth/reset-password', data),
+
+  // 登出：後端在登入紀錄回填登出時間。token 直接帶上，避免前端先清掉 token 才送出
+  logout: (token: string) =>
+    apiInstance.post<ApiResponse<null>>('/auth/logout', null, {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
 };

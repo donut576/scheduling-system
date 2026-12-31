@@ -47,7 +47,9 @@ export const normalizeRule = (rule, startDate) => {
     if (!Number.isInteger(day) || day < 1 || day > 31) throw bad('每月日期必須是 1 到 31');
     out.dayOfMonth = day;
   }
-  if (rule.endType !== 'date' && rule.endType !== 'count') throw bad('循環任務一定要有結束條件（指定日期或指定次數）');
+  if (!['date', 'count', 'never'].includes(rule.endType)) {
+    throw bad('循環任務一定要有結束條件（指定日期、指定次數或永不結束）');
+  }
   out.endType = rule.endType;
   if (rule.endType === 'date') {
     if (!isRealDate(rule.endDate)) throw bad('請填寫正確的結束日期');
@@ -55,11 +57,13 @@ export const normalizeRule = (rule, startDate) => {
     const limit = addMonthsClamped(startDate, MAX_YEARS * 12, split(startDate).d);
     if (rule.endDate > limit) throw bad(`結束日期最晚為起始日期後 ${MAX_YEARS} 年（${limit}）`);
     out.endDate = rule.endDate;
-  } else {
+  } else if (rule.endType === 'count') {
     const n = rule.endCount;
     if (!Number.isInteger(n) || n < 2 || n > MAX_OCCURRENCES) throw bad(`重複次數必須是 2 到 ${MAX_OCCURRENCES} 的整數`);
     out.endCount = n;
   }
+  // endType === 'never'：不設定 endDate / endCount。expandRecurrence 仍會用「起始日後 2 年」
+  // 當作第一批展開的視窗上限（跟 date/count 共用同一條安全上限），之後由排程工作自動往後補。
   return out;
 };
 
@@ -72,6 +76,9 @@ export const expandRecurrence = (startDate, rawRule) => {
     if (d < startDate) return true;
     if (d > limitDate) return false;
     if (rule.endType === 'count' && dates.length >= rule.endCount) return false;
+    // 'never' 沒有指定日期／次數；初次展開跟 count 一樣主動停在 MAX_OCCURRENCES，
+    // 不要等真的超過了才丟錯——2 年期間可能跨到閏年多出 1、2 天，單純比日期上限會抓不準。
+    if (rule.endType === 'never' && dates.length >= MAX_OCCURRENCES) return false;
     dates.push(d);
     if (dates.length > MAX_OCCURRENCES) throw bad(`循環任務最多 ${MAX_OCCURRENCES} 筆，請縮短結束日期或減少次數`);
     return true;
@@ -85,4 +92,27 @@ export const expandRecurrence = (startDate, rawRule) => {
   }
   if (dates.length < 2) throw bad('這個循環規則只會產生 1 筆任務，請調整結束條件');
   return { rule, dates };
+  
+};
+
+// 從某個日期之後（不含當天）依頻率規則繼續展開，直到 limitDate 為止（最多 maxCount 筆）。
+// 用在「永不結束」循環任務的自動延續工作：after 是該系列目前最後一筆任務的日期，
+// 因為它本來就是依同一規則產生的，所以直接從它往後推算下一批日期即可。
+export const nextDatesAfter = (after, { frequency, interval, dayOfMonth }, limitDate, maxCount = MAX_OCCURRENCES) => {
+  const dates = [];
+  if (frequency === 'weekly') {
+    for (let k = 1; k <= maxCount; k += 1) {
+      const d = addDays(after, k * 7 * interval);
+      if (d > limitDate) break;
+      dates.push(d);
+    }
+  } else {
+    const step = interval * (frequency === 'quarterly' ? 3 : 1);
+    for (let k = 1; k <= maxCount; k += 1) {
+      const d = addMonthsClamped(after, k * step, dayOfMonth);
+      if (d > limitDate) break;
+      dates.push(d);
+    }
+  }
+  return dates;
 };

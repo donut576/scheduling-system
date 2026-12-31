@@ -26,7 +26,7 @@ describe('CopyScheduleModal', () => {
       </QueryClientProvider>,
     );
 
-    expect(screen.getByText('一鍵快速複製排班')).toBeInTheDocument();
+    expect(screen.getByText('一鍵複製任務')).toBeInTheDocument();
     expect(screen.getByText('來源區間')).toBeInTheDocument();
     expect(screen.getByText('目標區間')).toBeInTheDocument();
     expect(screen.getByText('下一週')).toBeInTheDocument();

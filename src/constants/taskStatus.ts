@@ -11,9 +11,7 @@ import type { SelectOption } from '@/types/common';
 export const TASK_STATUS_MAP: Record<TaskStatus, { label: string; color: string }> = {
   SCHEDULED: { label: '已排班', color: '#52C41A' },
   UNSCHEDULED: { label: '未排班', color: '#8c8c8c' },
-  MODIFIED: { label: '更改', color: '#F5222D' },
   CANCELLED: { label: '已取消', color: '#909399' },
-  CONFIRMED: { label: '已確認', color: '#1677FF' },
   PENDING_APPROVAL: { label: '待核准', color: '#FAAD14' },
 };
 
@@ -29,13 +27,18 @@ export const TASK_TYPE_OPTIONS: SelectOption[] = [
   { label: '合約', value: 'CONTRACT' },
   { label: '單次', value: 'ONETIME' },
   { label: 'ESR', value: 'ESR' },
+  { label: 'NCS', value: 'NCS' },
 ];
 
 /** 任務內容（服務項目）下拉選單選項 */
 export const TASK_CONTENT_OPTIONS: SelectOption[] = [
-  { label: 'P', value: 'P' },
-  { label: 'R', value: 'R' },
-  { label: 'S', value: 'S' },
+  { label: '空噴', value: 'P' },
+  { label: '殘效', value: 'RESIDUAL' },
+  { label: '點藥', value: 'SPOT' },
+  { label: '鼠害巡檢', value: 'R' },
+  { label: '補蠅燈巡檢', value: 'S' },
+  { label: '滅菌', value: 'STERILIZE' },
+  { label: 'NCS', value: 'NCS' },
   { label: '白蟻', value: 'TERMITE' },
   { label: '火蟻', value: 'FIRE_ANT' },
   { label: '臭蟲', value: 'BED_BUG' },
@@ -46,9 +49,12 @@ export const TASK_CONTENT_OPTIONS: SelectOption[] = [
 
 /** 任務內容中英文標籤對照表 */
 export const TASK_CONTENT_LABEL_MAP: Record<string, string> = {
-  P: 'P',
-  R: 'R',
-  S: 'S',
+  P: '空噴',
+  RESIDUAL: '殘效',
+  SPOT: '點藥',
+  R: '鼠害巡檢',
+  S: '補蠅燈巡檢',
+  STERILIZE: '滅菌',
   TERMITE: '白蟻',
   FIRE_ANT: '火蟻',
   BED_BUG: '臭蟲',
@@ -92,4 +98,12 @@ export const ROUTE_OPTIONS: SelectOption[] = [
   { label: '第六路', value: '第六路' },
   { label: '第七路', value: '第七路' },
   { label: '第八路', value: '第八路' },
+  { label: '第九路', value: '第九路' },
+  { label: '第十路', value: '第十路' },
+  { label: '第十一路', value: '第十一路' },
 ];
+
+/** 路次對應的簡短角標文字（地圖標記上顯示用，例如「第二路」顯示為「2」） */
+export const ROUTE_BADGE_LABEL: Record<string, string> = Object.fromEntries(
+  ROUTE_OPTIONS.map((opt, index) => [String(opt.value), String(index + 1)]),
+);

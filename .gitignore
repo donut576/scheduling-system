@@ -36,3 +36,9 @@ vite.config.js
 *.tar.gz
 before.txt
 after.txt
+backend/scripts/*.json
+
+# 本機暫存，不提交
+*.diff
+backend/training-screenshots.mjs
+training-screenshots/

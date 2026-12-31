@@ -29,13 +29,12 @@ import { useTranslation } from 'react-i18next';
 import { useSearchParams } from 'react-router-dom';
 import BaseTable, { type ColumnDef, type QueryResult } from '@/components/base/BaseTable';
 import TaskForm from '@/components/business/TaskForm';
-import ApprovalPage from '@/pages/approval';
 import { taskApi } from '@/api/task';
 import { useTaskList, useCreateTask, useUpdateTask } from '@/queries/useTaskQueries';
 import { useCustomerGroups } from '@/queries/useCustomerQueries';
 import { useTaskStore } from '@/stores/useTaskStore';
-import { usePermissionStore } from '@/stores/usePermissionStore';
 import { useUserStore } from '@/stores/useUserStore';
+import { usePermissionStore } from '@/stores/usePermissionStore';
 import { isAddressInRegion, normalizeRegion } from '@/utils/regionMapping';
 import { isRealApi } from '@/utils/dataSource';
 import { TASK_STATUS_MAP, formatTaskContents } from '@/constants/taskStatus';
@@ -50,12 +49,8 @@ const getTaskStatusLabel = (status: TaskStatus, t: (key: string) => string): str
       return t('task.statusScheduled');
     case 'UNSCHEDULED':
       return t('task.statusUnscheduled');
-    case 'MODIFIED':
-      return t('task.statusModified');
     case 'CANCELLED':
       return t('task.statusCancelled');
-    case 'CONFIRMED':
-      return t('task.statusConfirmed');
     case 'PENDING_APPROVAL':
       return t('task.statusPendingApproval');
     default:
@@ -83,6 +78,9 @@ const getRouteLabel = (route: string | undefined, t: (key: string) => string): s
     第六路: t('task.routes.route6'),
     第七路: t('task.routes.route7'),
     第八路: t('task.routes.route8'),
+    第九路: t('task.routes.route9'),
+    第十路: t('task.routes.route10'),
+    第十一路: t('task.routes.route11'),
   };
   return routeMap[route] ?? route;
 };
@@ -91,12 +89,6 @@ const getTaskExportColumns = (t: (key: string) => string): ExcelColumn<Task>[] =
   {
     header: t('task.status'),
     key: (record) => {
-      if (record.status === 'MODIFIED') {
-        const approvedSuffix = record.isApproved
-          ? ` (${t('approval.status.approved')})`
-          : ` (${t('approval.status.pending')})`;
-        return `${t('task.statusModified')}${approvedSuffix}`;
-      }
       return getTaskStatusLabel(record.status, t);
     },
     width: 16,
@@ -105,11 +97,6 @@ const getTaskExportColumns = (t: (key: string) => string): ExcelColumn<Task>[] =
   { header: t('task.branch'), key: 'branchName', width: 18 },
   { header: t('task.date'), key: 'date', width: 14 },
   { header: t('task.startTime'), key: 'startTime', width: 12 },
-  {
-    header: t('task.endTime'),
-    key: (record) => `${record.endTime}${record.isOvernight ? ` (${t('task.overnight')})` : ''}`,
-    width: 14,
-  },
   { header: t('task.headcount'), key: 'headcount', width: 12 },
   { header: t('task.shift'), key: (record) => getShiftLabel(record.shift, t), width: 12 },
   { header: t('task.route'), key: (record) => getRouteLabel(record.route, t), width: 16 },
@@ -220,16 +207,6 @@ function baseColumns(
             </div>
           );
         }
-        if (record.status === 'MODIFIED') {
-          return (
-            <Tag
-              color={record.isApproved ? '#1677FF' : '#F5222D'}
-              style={{ color: '#ffffff', fontWeight: 600 }}
-            >
-              {getTaskStatusLabel('MODIFIED', t)}
-            </Tag>
-          );
-        }
         const config = TASK_STATUS_MAP[value as TaskStatus];
         return (
           <Tag color={config?.color} style={{ color: '#ffffff', fontWeight: 600 }}>
@@ -306,19 +283,6 @@ function baseColumns(
       width: 90,
       exportHeader: t('task.startTime'),
       exportKey: 'startTime',
-    },
-    {
-      title: t('task.endTime'),
-      dataIndex: 'endTime',
-      key: 'endTime',
-      width: 90,
-      render: (value, record) =>
-        value ? `${value as string}${record.isOvernight ? ` (${t('task.overnight')})` : ''}` : '-',
-      exportHeader: t('task.endTime'),
-      exportKey: (record) =>
-        record.endTime
-          ? `${record.endTime}${record.isOvernight ? ` (${t('task.overnight')})` : ''}`
-          : '-',
     },
     {
       title: t('task.headcount'),
@@ -403,25 +367,14 @@ function baseColumns(
  * Validates: Requirements 16.1
  */
 function renderTaskCard(record: Task, t: (key: string) => string) {
-  const isApproved = Boolean(record.isApproved);
+  const tagLabel = getTaskStatusLabel(record.status, t);
   const cardClassName =
     record.status === 'CANCELLED'
       ? 'row-task-cancelled'
       : record.rejectReason
         ? 'row-modified-pending'
-        : record.status === 'MODIFIED'
-          ? isApproved
-            ? 'row-modified-approved'
-            : 'row-modified-pending'
-          : '';
-  const tagColor =
-    record.status === 'MODIFIED'
-      ? isApproved
-        ? '#1677FF'
-        : '#F5222D'
-      : TASK_STATUS_MAP[record.status]?.color;
-  const tagLabel = getTaskStatusLabel(record.status, t);
-
+        : '';
+  const tagColor = TASK_STATUS_MAP[record.status]?.color;
   return (
     <Card
       size="small"
@@ -589,9 +542,14 @@ function buildActionColumn(
 function TaskPage() {
   const { t } = useTranslation();
   const [searchParams, setSearchParams] = useSearchParams();
-  const hasPermission = usePermissionStore((state) => state.hasPermission);
   const user = useUserStore((state) => state.user);
   const isLeader = user?.role === 'LEADER';
+
+  // 沒有權限的角色（例如其他員工）不顯示新增、匯出、編輯／取消；點列表也不會打開編輯視窗
+  const hasPermission = usePermissionStore((state) => state.hasPermission);
+  const canCreate = hasPermission('task:create');
+  const canEdit = hasPermission('task:edit');
+  const canExport = hasPermission('task:export');
 
   const leaderArea = useMemo(() => {
     if (!isLeader) return undefined;
@@ -600,10 +558,12 @@ function TaskPage() {
   }, [isLeader, user]);
 
   const { filters, setFilters, resetFilters } = useTaskStore();
+  // 主任只列出自己負責轄區的任務（同大區、互看大區的任務在班表總覽看）；匯出也一樣
   const effectiveTaskFilters = useMemo(
     () => ({
       ...filters,
       area: isLeader ? leaderArea : undefined,
+      ...(isLeader ? { ownRegionsOnly: true } : {}),
     }),
     [filters, isLeader, leaderArea],
   );
@@ -692,7 +652,7 @@ function TaskPage() {
     try {
       setIsExporting(true);
       // 根據當前篩選狀態（狀態、集團、分店、日期區間等）取得符合條件之完整資料
-      const response = await taskApi.list({ ...filters, page: 1, pageSize: 10000 });
+      const response = await taskApi.list({ ...effectiveTaskFilters, page: 1, pageSize: 10000 });
       const tasksToExport = response.data.data.list ?? [];
 
       const filterSummary: string[] = [];
@@ -719,7 +679,7 @@ function TaskPage() {
     } finally {
       setIsExporting(false);
     }
-  }, [filters, t, taskListQuery.data?.list]);
+  }, [effectiveTaskFilters, filters, t, taskListQuery.data?.list]);
 
   // 關閉新增/編輯任務 Modal
   const handleModalClose = useCallback(() => {
@@ -805,7 +765,9 @@ function TaskPage() {
     const statusOptions = [
       { label: t('task.statusScheduled'), value: 'SCHEDULED' },
       { label: t('task.statusUnscheduled'), value: 'UNSCHEDULED' },
-      { label: t('task.statusCancelled'), value: 'CANCELLED' },
+      ...(user?.role === 'SYSADMIN'
+        ? [{ label: t('task.statusCancelled'), value: 'CANCELLED' }]
+        : []),
     ];
 
     const statusTitle = (
@@ -865,10 +827,11 @@ function TaskPage() {
 
     return [
       ...baseColumns(statusTitle, groupTitle, branchTitle, dateTitle, t),
-      buildActionColumn(handleRowClick, handleDeleteTask, t, token),
+      ...(canEdit ? [buildActionColumn(handleRowClick, handleDeleteTask, t, token)] : []),
     ];
   }, [
     branchOptions,
+    canEdit,
     filters.branchId,
     filters.endDate,
     filters.groupId,
@@ -883,6 +846,7 @@ function TaskPage() {
     handleStatusFilter,
     t,
     token,
+    user?.role,
   ]);
 
   const rowClassName = useCallback((record: Task) => {
@@ -892,9 +856,6 @@ function TaskPage() {
     // 違規任務被駁回：整列標紅（沿用「更改未核准」的紅色樣式），仍可編輯
     if (record.rejectReason) {
       return 'row-modified-pending';
-    }
-    if (record.status === 'MODIFIED') {
-      return record.isApproved ? 'row-modified-approved' : 'row-modified-pending';
     }
     return '';
   }, []);
@@ -928,24 +889,28 @@ function TaskPage() {
           )}
         </div>
         <Space>
-          <Button type="primary" icon={<PlusOutlined />} onClick={handleCreateClick}>
-            {t('task.create')}
-          </Button>
-          <Button
-            icon={<DownloadOutlined />}
-            onClick={handleExportTasks}
-            loading={isExporting}
-            disabled={!taskListQuery.data?.total}
-          >
-            {t('task.export')}
-          </Button>
+          {canCreate && (
+            <Button type="primary" icon={<PlusOutlined />} onClick={handleCreateClick}>
+              {t('task.create')}
+            </Button>
+          )}
+          {canExport && (
+            <Button
+              icon={<DownloadOutlined />}
+              onClick={handleExportTasks}
+              loading={isExporting}
+              disabled={!taskListQuery.data?.total}
+            >
+              {t('task.export')}
+            </Button>
+          )}
         </Space>
       </div>
       <div className="task-table-center">
         <BaseTable<Task>
           columns={tableColumns}
           queryHook={useCurrentTaskListQuery}
-          onRowClick={handleRowClick}
+          onRowClick={canEdit ? handleRowClick : undefined}
           scroll={{ x: 1350 }}
           cardRender={(record) => renderTaskCard(record, t)}
           rowKey="id"
@@ -959,7 +924,7 @@ function TaskPage() {
         onCancel={handleModalClose}
         footer={null}
         width={980}
-        destroyOnClose
+        destroyOnHidden
       >
         {modalOpen && (
           <TaskForm
@@ -979,13 +944,6 @@ function TaskPage() {
       label: t('task.list'),
       children: taskListContent,
     },
-    hasPermission('approval:view')
-      ? {
-          key: 'approval',
-          label: t('menu.approval'),
-          children: <ApprovalPage />,
-        }
-      : null,
   ].filter((item): item is Exclude<typeof item, null> => item !== null);
 
   const requestedTab = searchParams.get('tab') ?? 'tasks';

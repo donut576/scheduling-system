@@ -266,6 +266,9 @@ describe('PendingCustomerPage', () => {
       await user.clear(headcountInput);
       await user.type(headcountInput, '5');
 
+      // 內容不再預設勾選，要自己勾一項
+      await user.click(within(modal).getByRole('checkbox', { name: '空噴' }));
+
       await user.click(within(modal).getByRole('button', { name: /確定/ }));
 
       await waitFor(() => {
@@ -274,10 +277,10 @@ describe('PendingCustomerPage', () => {
             groupId: 'g1',
             branchId: 'b1',
             headcount: 5,
+            contents: ['P'],
           }),
         );
       });
-
       await waitFor(() => {
         expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
       });

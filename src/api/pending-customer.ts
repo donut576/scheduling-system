@@ -1,6 +1,7 @@
 // 待處理客戶（Pending Customer）相關 API 呼叫層
 // 提供待處理客戶清單查詢、新增、更新，以及轉換為正式任務等操作
 import apiInstance from './instance';
+import { fetchAllPages } from './fetchAllPages';
 import type { PendingCustomer } from '@/types/customer';
 import type { ApiResponse, PaginatedResponse } from '@/types/common';
 import type { RecurrenceRule, TaskType } from '@/types/task';
@@ -14,6 +15,7 @@ export interface PendingCustomerListParams {
   branchId?: string; // 依分店篩選
   startDate?: string; // 開始日期
   endDate?: string; // 結束日期
+  ownRegionsOnly?: boolean; // 主任：只列自己負責轄區的待排任務（其他角色後端忽略）
 }
 
 // 新增或編輯待處理客戶時使用的表單資料結構
@@ -25,7 +27,8 @@ export interface PendingCustomerFormData {
   startTime?: string; // 開始時間
   endTime?: string; // 結束時間
   headcount: number; // 需求人數
-  shift?: string; // 班別
+  shift?: string; // 班別（有帶轄區時由後端決定）
+  regionId?: string; // 轄區 id
   route?: string; // 路次
   contents?: string[]; // 工作內容
   otherContentNote?: string; // 其他內容說明
@@ -40,7 +43,8 @@ export interface ConvertToTaskData {
   date: string; // 任務日期
   startTime: string; // 開始時間
   endTime: string; // 結束時間
-  shift: string; // 班別
+  shift?: string; // 班別（有帶轄區時由後端決定）
+  regionId?: string; // 轄區 id
   headcount: number; // 需求人數
   route?: string; // 路次
   contents?: string[]; // 工作內容
@@ -53,10 +57,14 @@ export interface ConvertToTaskData {
 export const pendingCustomerApi = {
   // 取得分頁待處理客戶清單
   list: (params: PendingCustomerListParams, signal?: AbortSignal) =>
-    apiInstance.get<ApiResponse<PaginatedResponse<PendingCustomer>>>('/pending-customers', {
+    fetchAllPages(
+      (p: PendingCustomerListParams) =>
+        apiInstance.get<ApiResponse<PaginatedResponse<PendingCustomer>>>('/pending-customers', {
+          params: p,
+          signal,
+        }),
       params,
-      signal,
-    }),
+    ),
 
   // 新增一筆待處理客戶資料
   create: (data: PendingCustomerFormData) =>

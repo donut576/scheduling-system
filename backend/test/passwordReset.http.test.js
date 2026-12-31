@@ -58,7 +58,7 @@ test('申請重設：員工存在時寄出含連結的信；資料庫只存雜�
   const base = start(t);
   await create(base, await devAdmin(base), '1');
   const before = sentMails.length;
-  const res = await forgot(base, `${NO}1`);
+  const res = await forgot(base, `rst1@example.com`);
   assert.equal(res.status, 200);
   assert.equal(sentMails.length, before + 1);
 
@@ -71,26 +71,25 @@ test('申請重設：員工存在時寄出含連結的信；資料庫只存雜�
   assert.ok(!rows.rows[0].token_hash.includes(token));
 });
 
-test('員工編號不存在、停用、沒有信箱：都回一樣的結果，而且不寄信', async (t) => {
+test('Email 不存在、帳號停用、輸入員工編號：都回一樣的結果，而且不寄信', async (t) => {
   const base = start(t);
   const admin = await devAdmin(base);
-  const noMail = await create(base, admin, '2');
-  await pool.query('UPDATE users SET email = NULL WHERE employee_no = $1', [`${NO}2`]); // 舊員工可以沒有信箱（新增時一定要填）
+  const byNo = await create(base, admin, '2');
   const gone = await create(base, admin, '3');
   await call(base, 'DELETE', `/employees/${gone.id}`, admin);
 
   const before = sentMails.length;
-  const known = await (await forgot(base, `${NO}NOPE`)).json();
-  for (const account of [`${NO}2`, `${NO}3`]) {
+  const known = await (await forgot(base, 'nobody@example.com')).json();
+  for (const account of [`${NO}2`, 'rst3@example.com']) {
     const res = await forgot(base, account);
     assert.equal(res.status, 200);
     assert.equal((await res.json()).message, known.message);
   }
   assert.equal(sentMails.length, before);
-  assert.ok(noMail.id);
+  assert.ok(byNo.id);
 });
 
-test('沒填員工編號回 422', async (t) => {
+test('沒填 Email 回 422', async (t) => {
   const base = start(t);
   assert.equal((await forgot(base, '')).status, 422);
   assert.equal((await call(base, 'POST', '/auth/forgot-password', null, {})).status, 422);
@@ -100,34 +99,34 @@ test('同一位員工短時間內重複申請，只會寄一封', async (t) => {
   const base = start(t);
   await create(base, await devAdmin(base), '4');
   const before = sentMails.length;
-  await forgot(base, `${NO}4`);
-  await forgot(base, `${NO}4`);
-  await forgot(base, `${NO}4`);
+  await forgot(base, `rst4@example.com`);
+  await forgot(base, `rst4@example.com`);
+  await forgot(base, `rst4@example.com`);
   assert.equal(sentMails.length, before + 1);
 });
 
 test('用連結設定新密碼：成功後新密碼可登入、舊密碼不行、不再被要求改密碼', async (t) => {
   const base = start(t);
   await create(base, await devAdmin(base), '5');
-  await forgot(base, `${NO}5`);
+  await forgot(base, `rst5@example.com`);
   const { token } = tokenFromLastMail('rst5@example.com');
 
   const check = await call(base, 'GET', `/auth/reset-password/check?token=${encodeURIComponent(token)}`);
   assert.equal(check.status, 200);
-  assert.equal((await check.json()).data.employeeNo, `${NO}5`);
+  assert.equal((await check.json()).data.email, `rst5@example.com`);
 
   const res = await call(base, 'POST', '/auth/reset-password', null, { token, newPassword: 'Newpass88' });
   assert.equal(res.status, 200);
 
-  assert.equal(await loginStatus(base, `${NO}5`, 'Ecolab1234'), 401);
-  const login = await (await call(base, 'POST', '/auth/login', null, { account: `${NO}5`, password: 'Newpass88' })).json();
+  assert.equal(await loginStatus(base, `rst5@expample.com`, 'Ecolab1234'), 401);
+  const login = await (await call(base, 'POST', '/auth/login', null, { account: `rst5@example.com`, password: 'Newpass88' })).json();
   assert.equal(login.data.user.mustChangePassword, false);
 });
 
 test('連結只能用一次；用過後檢查與重設都失敗', async (t) => {
   const base = start(t);
   await create(base, await devAdmin(base), '6');
-  await forgot(base, `${NO}6`);
+  await forgot(base, `rst6@example.com`);
   const { token } = tokenFromLastMail('rst6@example.com');
   assert.equal((await call(base, 'POST', '/auth/reset-password', null, { token, newPassword: 'Newpass88' })).status, 200);
   assert.equal((await call(base, 'POST', '/auth/reset-password', null, { token, newPassword: 'Another99' })).status, 422);
@@ -137,7 +136,7 @@ test('連結只能用一次；用過後檢查與重設都失敗', async (t) => {
 test('連結過期、亂填的 token 都失敗', async (t) => {
   const base = start(t);
   await create(base, await devAdmin(base), '7');
-  await forgot(base, `${NO}7`);
+  await forgot(base, `rst7@example.com`);
   const { token } = tokenFromLastMail('rst7@example.com');
   await pool.query(
     `UPDATE password_reset_tokens SET expires_at = now() - interval '1 minute'
@@ -151,10 +150,10 @@ test('連結過期、亂填的 token 都失敗', async (t) => {
 test('重新申請後，舊連結失效，只有最新的連結能用', async (t) => {
   const base = start(t);
   await create(base, await devAdmin(base), '8');
-  await forgot(base, `${NO}8`);
+  await forgot(base, `rst8@example.com`);
   const first = tokenFromLastMail('rst8@example.com').token;
   await expireRateLimit(`${NO}8`);
-  await forgot(base, `${NO}8`);
+  await forgot(base, `rst8@example.com`);
   const second = tokenFromLastMail('rst8@example.com').token;
   assert.notEqual(first, second);
   assert.equal((await call(base, 'POST', '/auth/reset-password', null, { token: first, newPassword: 'Newpass88' })).status, 422);
@@ -164,7 +163,7 @@ test('重新申請後，舊連結失效，只有最新的連結能用', async (t
 test('新密碼要符合規則：至少 8 碼、不能是預設密碼；不符合時連結仍可再用', async (t) => {
   const base = start(t);
   await create(base, await devAdmin(base), '9');
-  await forgot(base, `${NO}9`);
+  await forgot(base, `rst9@example.com`);
   const { token } = tokenFromLastMail('rst9@example.com');
   assert.equal((await call(base, 'POST', '/auth/reset-password', null, { token, newPassword: 'short' })).status, 422);
   assert.equal((await call(base, 'POST', '/auth/reset-password', null, { token, newPassword: 'Ecolab1234' })).status, 422);
@@ -176,7 +175,7 @@ test('申請後員工被停用，連結失效', async (t) => {
   const base = start(t);
   const admin = await devAdmin(base);
   const emp = await create(base, admin, '10');
-  await forgot(base, `${NO}10`);
+  await forgot(base, `rst10@example.com`);
   const { token } = tokenFromLastMail('rst10@example.com');
   assert.equal((await call(base, 'DELETE', `/employees/${emp.id}`, admin)).status, 200);
   assert.equal((await call(base, 'POST', '/auth/reset-password', null, { token, newPassword: 'Newpass88' })).status, 422);

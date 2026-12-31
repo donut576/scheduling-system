@@ -102,33 +102,6 @@ tr.row-modified .ant-tag * {
   font-weight: 600;
 }
 
-/* 任務更改資料列（核准後：整行字體皆改為藍色） */
-.ant-table-wrapper tr.row-modified-approved td,
-.ant-table-wrapper tr.row-modified-approved td *,
-.ant-table-wrapper tr.row-confirmed td,
-.ant-table-wrapper tr.row-confirmed td *,
-tr.row-modified-approved td,
-tr.row-modified-approved td *,
-tr.row-confirmed td,
-tr.row-confirmed td * {
-  color: #1677ff !important;
-  font-weight: 500;
-}
-
-.ant-table-wrapper tr.row-modified-approved > td,
-.ant-table-wrapper tr.row-confirmed > td,
-tr.row-modified-approved > td,
-tr.row-confirmed > td {
-  background-color: #e6f4ff !important;
-}
-
-.ant-table-wrapper tr.row-modified-approved:hover > td,
-.ant-table-wrapper tr.row-confirmed:hover > td,
-tr.row-modified-approved:hover > td,
-tr.row-confirmed:hover > td {
-  background-color: #bae0ff !important;
-}
-
 /* 確保核准後狀態 Tag 標籤內的文字為白字 */
 .ant-table-wrapper tr.row-modified-approved .ant-tag,
 .ant-table-wrapper tr.row-modified-approved .ant-tag *,
@@ -427,7 +400,7 @@ tr.row-task-cancelled .ant-tag {
  * 因此不會發生欄數放不下卻被硬性套用的溢出問題。 */
 .base-table-card-grid .ant-list-items {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(346px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(346px, 100%), 1fr));
   gap: 16px;
 }
 
@@ -511,6 +484,38 @@ tr.row-task-cancelled .ant-tag {
   white-space: nowrap;
   text-overflow: ellipsis;
   min-width: 0;
+}
+
+/* 員工的客戶卡片：固定高度，內容較多時在卡片內捲動（捲軸細、淡，滑過卡片才出現） */
+.customer-card-fixed {
+  height: 360px;
+  display: flex;
+  flex-direction: column;
+}
+
+.customer-card-fixed .ant-card-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
+}
+
+.customer-card-fixed:hover .ant-card-body {
+  scrollbar-color: rgba(0, 0, 0, 0.15) transparent;
+}
+
+.customer-card-fixed .ant-card-body::-webkit-scrollbar {
+  width: 6px;
+}
+
+.customer-card-fixed .ant-card-body::-webkit-scrollbar-thumb {
+  background: transparent;
+  border-radius: 3px;
+}
+
+.customer-card-fixed:hover .ant-card-body::-webkit-scrollbar-thumb {
+  background: rgba(0, 0, 0, 0.15);
 }
 
 .management-card-note {
@@ -611,6 +616,19 @@ tr.row-task-cancelled .ant-tag {
   max-width: 100%;
 }
 
+/* 手機上日期區間的寬度有限：字縮小一點、內距變窄，兩個日期才不會被切到 */
+@media (max-width: 767px) {
+  .schedule-date-nav-item .ant-picker-range {
+    padding: 4px 8px;
+  }
+  .schedule-date-nav-item .ant-picker-range .ant-picker-input > input {
+    font-size: 13px;
+  }
+  .schedule-date-nav-item .ant-picker-range .ant-picker-range-separator {
+    padding: 0 4px;
+  }
+}
+
 .schedule-filter-item {
   display: flex;
   align-items: center;
@@ -657,4 +675,21 @@ tr.row-task-cancelled .ant-tag {
 tr.row-modified-pending .ant-tag.assignee-missing-tag,
 tr.row-modified-pending .ant-tag.assignee-missing-tag * {
   color: #f5222d !important;
+}
+
+/* 右上角使用者選單展開時的背景陰影 */
+.user-menu-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 1040;
+  background: rgba(0, 0, 0, 0.35);
+  animation: user-menu-mask-in 0.2s ease;
+}
+@keyframes user-menu-mask-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }

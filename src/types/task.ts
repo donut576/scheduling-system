@@ -22,6 +22,9 @@ export interface Task {
   timeRemark?: string;
   headcount: number;
   shift: ShiftType;
+  /** 轄區（表單選的，或由客戶地址與班別推算） */
+  regionId?: string;
+  regionName?: string;
   route: string;
   contents: TaskContent[];
   otherContentNote?: string;
@@ -66,7 +69,10 @@ export interface TaskFormData {
   timeMode?: TimeMode;
   timeRemark?: string;
   headcount: number;
-  shift: ShiftType;
+  /** 有帶 regionId 時由後端依轄區決定，可不填 */
+  shift?: ShiftType;
+  /** 選擇的轄區 id */
+  regionId?: string;
   route: string;
   contents: TaskContent[];
   otherContentNote?: string;
@@ -115,13 +121,14 @@ export interface TaskListParams {
   startDate?: string;
   endDate?: string;
   area?: string;
+  /** 主任只看自己負責轄區的任務（地圖用；其他角色後端會忽略） */
+  ownRegionsOnly?: boolean;
 }
 
-/** 任務類型：合約／單次／ESR */
-export type TaskType = 'CONTRACT' | 'ONETIME' | 'ESR';
+/** 任務類型：合約／單次／ESR/NCS */
+export type TaskType = 'CONTRACT' | 'ONETIME' | 'ESR' | 'NCS';
 /** 任務狀態：未排班／已排班／已更改／已確認／待核准／已取消 */
-export type TaskStatus =
-  'UNSCHEDULED' | 'SCHEDULED' | 'MODIFIED' | 'CONFIRMED' | 'PENDING_APPROVAL' | 'CANCELLED';
+export type TaskStatus = 'UNSCHEDULED' | 'SCHEDULED' | 'PENDING_APPROVAL' | 'CANCELLED';
 /** 警示狀態：無警示／有違規／已特許 */
 export type AlertStatus = 'CLEAN' | 'VIOLATED' | 'OVERRIDDEN' | 'REJECTED';
 /** 任務時間類型：固定時段／彈性（當日內完成，不指定時段） */
@@ -133,8 +140,11 @@ export type ShiftType = string; // Dynamic from backend (e.g., '台北早班', '
 /** 任務內容項目（服務項目代碼，相容預設列舉與未來任意動態代碼擴充） */
 export type TaskContent =
   | 'P'
+  | 'RESIDUAL'
+  | 'SPOT'
   | 'R'
   | 'S'
+  | 'STERILIZE'
   | 'TERMITE'
   | 'FIRE_ANT'
   | 'BED_BUG'

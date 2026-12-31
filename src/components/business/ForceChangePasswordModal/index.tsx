@@ -39,7 +39,7 @@ const RuleRow: FC<{ ok: boolean; touched: boolean; text: string }> = ({ ok, touc
 const ForceChangePasswordModal: FC = () => {
   const user = useUserStore((s) => s.user);
   const setUser = useUserStore((s) => s.setUser);
-  const logout = useUserStore((s) => s.logout);
+  const signOut = useUserStore((s) => s.signOut);
   const [form] = Form.useForm<FormValues>();
   const [submitting, setSubmitting] = useState(false);
 
@@ -88,7 +88,7 @@ const ForceChangePasswordModal: FC = () => {
       keyboard={false}
       footer={null}
       width={420}
-      destroyOnClose
+      destroyOnHidden
     >
       <Alert
         type="warning"
@@ -131,7 +131,7 @@ const ForceChangePasswordModal: FC = () => {
         <Button type="primary" htmlType="submit" loading={submitting} block>
           更新密碼並進入系統
         </Button>
-        <Button type="link" block onClick={logout} style={{ marginTop: 4 }}>
+        <Button type="link" block onClick={() => void signOut()} style={{ marginTop: 4 }}>
           登出
         </Button>
       </Form>

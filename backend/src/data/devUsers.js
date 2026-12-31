@@ -6,4 +6,6 @@ export const DEV_USERS = [
   { id: '3', account: 'leader', password: 'leader123', name: '主任', employeeNo: 'LDR01', role: 'LEADER' },
   { id: '4', account: 'staff', password: 'staff123', name: '組員', employeeNo: 'STAFF01', role: 'STAFF' },
   { id: '5', account: 'TPA02', password: 'staff123', name: '蔡孟潔', employeeNo: 'TPA02', role: 'STAFF' },
+  { id: '6', account: 'sysadmin', password: 'sysadmin123', name: 'System Admin 測試', employeeNo: 'SYS01', role: 'SYSADMIN' },
+  { id: '7', account: 'otherstaff', password: 'other123', name: '其他員工測試', employeeNo: 'OTH01', role: 'OTHER_STAFF' },
 ];

@@ -40,16 +40,16 @@ test('登入回傳的權限清單來自資料庫', async (t) => {
   assert.deepEqual([...data.user.permissions].sort(), [...permissionsOf('STAFF')].sort());
   const leader = await login(base, 'leader', 'leader123');
   assert.ok(leader.user.permissions.includes('task:create'));
-  assert.ok(!leader.user.permissions.includes('approval:approve'));
+  assert.ok(!leader.user.permissions.includes('system:audit'));
 });
 
 test('在資料庫收回權限後，不用重啟，該角色立刻被擋；恢復後又放行', async (t) => {
   const base = start(t);
   const manager = (await login(base, 'manager', 'manager123')).accessToken;
-  assert.equal((await call(base, 'GET', '/approvals', manager)).status, 200);
+  assert.equal((await call(base, 'GET', '/pending-customers', manager)).status, 200);
 
   const grant = `SELECT ro.id AS role_id, p.id AS permission_id FROM roles ro, permissions p
-    WHERE ro.code = 'MANAGER' AND p.code = 'approval:view'`;
+    WHERE ro.code = 'MANAGER' AND p.code = 'pending_customer:view'`;
   const { role_id: roleId, permission_id: permissionId } = (await pool.query(grant)).rows[0];
   t.after(async () => {
     await pool.query('INSERT INTO role_permissions (role_id, permission_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [roleId, permissionId]);
@@ -58,11 +58,11 @@ test('在資料庫收回權限後，不用重啟，該角色立刻被擋；恢�
 
   await pool.query('DELETE FROM role_permissions WHERE role_id = $1 AND permission_id = $2', [roleId, permissionId]);
   invalidatePermissions();
-  assert.equal((await call(base, 'GET', '/approvals', manager)).status, 403);
+  assert.equal((await call(base, 'GET', '/pending-customers', manager)).status, 403);
 
   await pool.query('INSERT INTO role_permissions (role_id, permission_id) VALUES ($1, $2) ON CONFLICT DO NOTHING', [roleId, permissionId]);
   invalidatePermissions();
-  assert.equal((await call(base, 'GET', '/approvals', manager)).status, 200);
+  assert.equal((await call(base, 'GET', '/pending-customers', manager)).status, 200);
 });
 
 test('資料庫角色 EMPLOYEE 對應程式裡的 STAFF', async (t) => {

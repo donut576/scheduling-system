@@ -22,6 +22,7 @@ export const TASK_TYPE_LABEL: Record<string, string> = {
   CONTRACT: '合約',
   ONETIME: '單次',
   ESR: 'ESR',
+  NCS: 'NCS',
 };
 
 /** YYYY-MM-DD → M/D */

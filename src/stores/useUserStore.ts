@@ -23,8 +23,10 @@ interface UserState {
   // Actions
   /** 以帳號密碼登入，成功後儲存 token 與使用者資料 */
   login: (credentials: LoginRequest) => Promise<void>;
-  /** 登出並清除狀態，導向登入頁 */
+  /** 登出並清除狀態，導向登入頁（不通知後端；token 過期時用） */
   logout: () => void;
+  /** 使用者按「登出」：先通知後端記下登出時間（最多等 1.5 秒，失敗也照樣登出），再清除狀態 */
+  signOut: () => Promise<void>;
   /** 直接設定登入權杖 */
   setToken: (token: string) => void;
   /** 直接設定使用者個人資料 */
@@ -58,6 +60,17 @@ export const useUserStore = create<UserState>()(
       logout: () => {
         set({ token: null, user: null, loginFailCount: 0 });
         window.location.href = '/login';
+      },
+
+      signOut: async () => {
+        const { token } = get();
+        if (token) {
+          await Promise.race([
+            authApi.logout(token).catch(() => undefined),
+            new Promise((resolve) => setTimeout(resolve, 1500)),
+          ]);
+        }
+        get().logout();
       },
 
       setToken: (token: string) => set({ token }),

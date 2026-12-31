@@ -188,25 +188,13 @@ describe('TaskForm integration - 完整任務建立流程', () => {
     await user.click(await screen.findByTestId(`employee-tag-${testEmployee.id}`));
 
     // 內容：至少勾選一項
-    await user.click(screen.getByRole('checkbox', { name: 'P' }));
+    await user.click(screen.getByRole('checkbox', { name: '空噴' }));
 
     // 儲存 - 觸發前端預檢 (Requirement 3.7)
     await user.click(screen.getByRole('button', { name: '儲存' }));
 
-    // 預檢觸發：ConflictPanel（真實元件）顯示 HEADCOUNT_BELOW_MIN 違規 (Requirement 3.8)
-    const violationItem = await screen.findByTestId('violation-item-DAILY_HOURS_EXCEEDED');
-    expect(violationItem).toBeInTheDocument();
-
-    // onSubmit must not have been called yet - blocked by the violation
-    expect(onSubmit).not.toHaveBeenCalled();
-
-    // 特許：輸入特許備註並點擊「確認特許」(Requirement 7.7)
-    const remarkInput = screen.getByLabelText('特許備註');
-    await user.type(remarkInput, '人手調度中，先建立任務');
-
-    const overrideButton = screen.getByRole('button', { name: '確認特許' });
-    expect(overrideButton).not.toBeDisabled();
-    await user.click(overrideButton);
+    // 預檢有違規（單日工時超過 10 小時）會跳出確認視窗，按「確認仍要儲存」才送出
+    await user.click(await screen.findByRole('button', { name: '確認仍要儲存' }));
 
     // 成功：onSubmit 被呼叫並帶有正確的表單資料
     await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));

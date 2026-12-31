@@ -35,9 +35,9 @@ test('每月：指定日期早於起始日時，第一筆是下個月；每季�
   assert.deepEqual(q, ['2026-11-30', '2027-02-28', '2027-05-30']);
 });
 
-test('規則檢查：不能不結束、不支援 daily／custom、日期與次數範圍', () => {
+test('規則檢查：不支援 daily／custom、不合法的結束條件、日期與次數範圍', () => {
   const bad = (rule, start = '2026-11-12') => assert.throws(() => expandRecurrence(start, rule), (e) => e.status === 422);
-  bad({ frequency: 'weekly', interval: 1, endType: 'never' });
+  bad({ frequency: 'weekly', interval: 1, endType: 'none' });
   bad({ frequency: 'daily', interval: 1, endType: 'count', endCount: 3 });
   bad({ frequency: 'custom', interval: 1, endType: 'count', endCount: 3 });
   bad(weekly({ interval: 53 }));
@@ -49,6 +49,14 @@ test('規則檢查：不能不結束、不支援 daily／custom、日期與次�
   bad(weekly({ endType: 'date', endDate: '2028-11-13' })); // 超過 2 年
   bad(weekly({ endType: 'date', endDate: '2026-02-30' })); // 不存在的日期
   assert.throws(() => normalizeRule(weekly(), 'abc'), (e) => e.status === 422);
+});
+
+test('永不結束：合法，初次展開主動停在 104 筆（不會等超過才報錯）', () => {
+  const { rule, dates } = expandRecurrence('2026-11-12', { frequency: 'weekly', interval: 1, endType: 'never' });
+  assert.equal(rule.endType, 'never');
+  assert.equal(rule.endDate, undefined);
+  assert.equal(rule.endCount, undefined);
+  assert.equal(dates.length, 104);
 });
 
 test('筆數上限：每週 104 筆可以，第 105 筆會被擋', () => {

@@ -4,6 +4,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { regionApi } from '@/api/regions';
 import type { RegionAreas } from '@/types/region';
+import { registerRegionColors } from '@/utils/groupColor';
 
 export const regionKeys = {
   all: ['regions'] as const,
@@ -18,7 +19,10 @@ export function useRegionAreas() {
     queryKey: regionKeys.areas(),
     queryFn: async ({ signal }) => {
       const response = await regionApi.areas(signal);
-      return response.data.data;
+      const data = response.data.data;
+      // 順便登記群組顏色，全系統的 getGroupColor() 會改用資料庫設定的顏色
+      registerRegionColors(data?.regions ?? []);
+      return data;
     },
     staleTime: 10 * 60 * 1000,
   });

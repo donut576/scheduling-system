@@ -4,7 +4,6 @@ import {
   Form,
   DatePicker,
   Radio,
-  Checkbox,
   Select,
   Space,
   Button,
@@ -12,6 +11,7 @@ import {
   Alert,
   message,
 } from 'antd';
+import type { SelectProps } from 'antd';
 import { CopyOutlined, CalendarOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import type { Dayjs } from 'dayjs';
@@ -19,6 +19,9 @@ import { useTranslation } from 'react-i18next';
 import { useCopySchedule } from '@/queries/useScheduleQueries';
 import { useEmployeeList } from '@/queries/useEmployeeQueries';
 import { AREA_OPTIONS } from '@/constants/groups';
+import { useRegionAreas } from '@/queries/useRegionQueries';
+import { isRealApi } from '@/utils/dataSource';
+import { toRegionOptions } from '@/utils/regionOptions';
 import type { CopyScheduleParams, CopyScheduleResult } from '@/types/schedule';
 import type { TaskType } from '@/types/task';
 import { ASSIGNABLE_POSITIONS } from '@/constants/positions';
@@ -76,7 +79,7 @@ export const CopyScheduleModal: React.FC<CopyScheduleModalProps> = ({
         source: [sStart, sEnd],
         target: [sStart.add(durationDays + 1, 'day'), sEnd.add(durationDays + 1, 'day')],
         employeeScope: 'all',
-        taskTypes: ['CONTRACT', 'ONETIME'],
+        taskTypes: 'CONTRACT',
       });
     }
   }, [open, defaultSourceRange, form]);
@@ -103,6 +106,13 @@ export const CopyScheduleModal: React.FC<CopyScheduleModalProps> = ({
     [sourceRange, form],
   );
 
+  // 轄區選項：真後端讀資料庫（後端用轄區名稱比對），模擬資料維持舊的四個地區
+  const { data: regionData } = useRegionAreas();
+  const areaOptions = useMemo<NonNullable<SelectProps['options']>>(
+    () => (isRealApi ? toRegionOptions(regionData, 'name') : [...AREA_OPTIONS]),
+    [regionData],
+  );
+
   // 員工多選選項
   const employeeOptions = useMemo(() => {
     return employees
@@ -112,7 +122,9 @@ export const CopyScheduleModal: React.FC<CopyScheduleModalProps> = ({
           (!emp.position && !emp.name.includes('組長') && !emp.name.includes('經理')),
       )
       .map((emp) => ({
-        label: `${emp.name} (${emp.area || '台北'} ${emp.shift || '早班'})`,
+        label: isRealApi
+          ? `${emp.name}${emp.groupName ? ` (${emp.groupName})` : ''}`
+          : `${emp.name} (${emp.area || '台北'} ${emp.shift || '早班'})`,
         value: emp.id,
       }));
   }, [employees]);
@@ -129,7 +141,7 @@ export const CopyScheduleModal: React.FC<CopyScheduleModalProps> = ({
         sourceEndDate: srcEnd.format('YYYY-MM-DD'),
         targetStartDate: tgtStart.format('YYYY-MM-DD'),
         targetEndDate: tgtEnd.format('YYYY-MM-DD'),
-        taskTypes: values.taskTypes as TaskType[],
+        taskTypes: [values.taskTypes as TaskType],
         area: values.employeeScope === 'area' ? values.area : undefined,
         employeeIds: values.employeeScope === 'custom' ? values.employeeIds : undefined,
       };
@@ -179,7 +191,7 @@ export const CopyScheduleModal: React.FC<CopyScheduleModalProps> = ({
         </Button>,
       ]}
       width={560}
-      destroyOnClose
+      destroyOnHidden
     >
       <Alert
         message={
@@ -292,12 +304,12 @@ export const CopyScheduleModal: React.FC<CopyScheduleModalProps> = ({
         {employeeScope === 'area' && (
           <Form.Item
             name="area"
-            label={t('schedule.areaLabel') || '地區'}
-            rules={[{ required: true, message: '請選擇區域' }]}
+            label={t('schedule.areaLabel') || '轄區'}
+            rules={[{ required: true, message: '請選擇轄區' }]}
           >
             <Select
-              placeholder={t('schedule.selectAreaPlaceholder') || '選擇地區'}
-              options={AREA_OPTIONS}
+              placeholder={t('schedule.selectAreaPlaceholder') || '選擇轄區'}
+              options={areaOptions}
             />
           </Form.Item>
         )}
@@ -325,15 +337,16 @@ export const CopyScheduleModal: React.FC<CopyScheduleModalProps> = ({
             </span>
           }
           name="taskTypes"
-          rules={[{ required: true, message: '請至少選擇一種任務類型' }]}
+          rules={[{ required: true, message: '請選擇任務類型' }]}
         >
-          <Checkbox.Group>
+          <Radio.Group>
             <Space size="large">
-              <Checkbox value="CONTRACT">{t('task.contract') || '合約常態單'}</Checkbox>
-              <Checkbox value="ONETIME">{t('task.onetime') || '單次任務'}</Checkbox>
-              <Checkbox value="ESR">{t('task.esr') || 'ESR 急件'}</Checkbox>
+              <Radio value="CONTRACT">{t('task.contract') || '合約'}</Radio>
+              <Radio value="ONETIME">{t('task.onetime') || '單次'}</Radio>
+              <Radio value="ESR">{t('task.esr') || 'ESR'}</Radio>
+              <Radio value="NCS">NCS</Radio>
             </Space>
-          </Checkbox.Group>
+          </Radio.Group>
         </Form.Item>
       </Form>
     </Modal>

@@ -1,4 +1,4 @@
-import { useCallback, useState, useMemo, useEffect } from 'react';
+import { useCallback, useState, useMemo, useEffect, useRef } from 'react';
 import type { FC } from 'react';
 import {
   Alert,
@@ -16,8 +16,15 @@ import {
   message,
   DatePicker,
   Modal,
+  Divider,
 } from 'antd';
-import { PlusOutlined, CloseOutlined, DeleteOutlined, WarningOutlined } from '@ant-design/icons';
+import {
+  PlusOutlined,
+  CloseOutlined,
+  DeleteOutlined,
+  KeyOutlined,
+  WarningOutlined,
+} from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import type { Dayjs } from 'dayjs';
 import BaseTable, { type ColumnDef, type QueryResult } from '@/components/base/BaseTable';
@@ -32,110 +39,42 @@ import {
 import { usePermissionStore } from '@/stores/usePermissionStore';
 import { useUserStore } from '@/stores/useUserStore';
 import { LICENSE_TYPE_MAP } from '@/constants/licenseTypes';
-import { POSITION_MAP } from '@/constants/positions';
+import { MULTI_GROUP_POSITIONS, NO_GROUP_POSITIONS, POSITION_MAP } from '@/constants/positions';
 import { PERMISSIONS } from '@/constants/permissions';
 import { hasLicenseConflict, hasOnlyPestControlLicense } from '@/utils/licenseValidation';
 import { getGroupColor } from '@/utils/groupColor';
 import { formatPhone } from '@/utils/format';
 import { normalizeRegion, getAreaShortLabel } from '@/utils/regionMapping';
 import { isRealApi } from '@/utils/dataSource';
+import { employeeApi } from '@/api/employee';
 import type { EmployeeFormData, EmployeeListParams } from '@/api/employee';
-import { LEAVE_TYPE_MAP, type Employee, type LicenseDetail } from '@/types/employee';
+import {
+  LEAVE_TYPE_MAP,
+  type Employee,
+  type LeaveType,
+  type LicenseDetail,
+  type PositionType,
+} from '@/types/employee';
 import LicenseChip from '@/components/business/LicenseChip';
 import LicensePeriodEditor from '@/components/business/LicensePeriodEditor';
 import { buildLicenseDetails } from '@/utils/licenseExpiry';
 import type { LicenseType } from '@/types/alert';
 import type { PaginatedResponse } from '@/types/common';
 import { useRegionAreas } from '@/queries/useRegionQueries';
+import { toRegionOptions } from '@/utils/regionOptions';
 import {
-  expandRange,
-  formatLeaveRange,
-  formatLeaveRanges,
-  groupLeaveRanges,
-  mergeDates,
-} from '@/utils/leaveRanges';
+  addPeriod,
+  expandPeriods,
+  formatPeriod,
+  getLeavePeriods,
+  type LeavePeriod,
+} from '@/utils/leavePeriods';
 /**
  * 員工資料管理頁面
  * 整合 BaseTable，提供員工資料 CRUD、群組色彩編碼、指定休假設定與證照衝突驗證
  *
  * Validates: Requirements 11.1, 11.2, 11.3, 11.4, 11.5, 11.6
  */
-
-interface DesignatedLeavesEditorProps {
-  value?: string[];
-  onChange?: (value: string[]) => void;
-  /** 是否停用編輯（例如目前使用者不具備 employee:designate_leave 權限，僅組長／經理／
-   * 管理員可鍵入已知休假日），停用時僅顯示現有休假日清單，不可新增或移除 */
-  disabled?: boolean;
-  pickerOpen?: boolean;
-  onPickerOpenChange?: (open: boolean) => void;
-}
-
-/**
- * 指定排休設定介面
- * 由具備 employee:designate_leave 權限之組長／經理／管理員鍵入員工已知休假日
- * （年/月/日），提供 DatePicker 選取日期新增，並以可移除之 Tag 列表呈現已選日期
- */
-const DesignatedLeavesEditor: FC<DesignatedLeavesEditorProps> = ({
-  value = [],
-  onChange,
-  disabled = false,
-  pickerOpen,
-  onPickerOpenChange,
-}) => {
-  const { t } = useTranslation();
-  const ranges = useMemo(() => groupLeaveRanges(value), [value]);
-
-  // 選一段日期（含頭尾）後展開成每一天，與已有的日期合併
-  const handleAdd = useCallback(
-    (dates: [Dayjs | null, Dayjs | null] | null) => {
-      if (!dates?.[0] || !dates?.[1]) return;
-      const days = expandRange(dates[0].format('YYYY-MM-DD'), dates[1].format('YYYY-MM-DD'));
-      onChange?.(mergeDates(value, days));
-      onPickerOpenChange?.(false);
-    },
-    [value, onChange, onPickerOpenChange],
-  );
-
-  // 移除一整段
-  const handleRemove = useCallback(
-    (days: string[]) => onChange?.(value.filter((d) => !days.includes(d))),
-    [value, onChange],
-  );
-
-  return (
-    <Space direction="vertical" style={{ width: '100%' }} size="small">
-      <DatePicker.RangePicker
-        open={pickerOpen}
-        onOpenChange={onPickerOpenChange}
-        style={{ width: '100%' }}
-        format="YYYY-MM-DD"
-        value={null}
-        onChange={handleAdd}
-        placeholder={[t('employee.leaveStart'), t('employee.leaveEnd')]}
-        disabled={disabled}
-      />
-      <Space size={[4, 4]} wrap>
-        {ranges.map((r) => (
-          <Tag
-            key={r.start}
-            closable={!disabled}
-            onClose={() => handleRemove(r.days)}
-            closeIcon={
-              disabled ? undefined : (
-                <CloseOutlined
-                  aria-label={t('employee.removeDesignatedLeave', { date: formatLeaveRange(r) })}
-                />
-              )
-            }
-          >
-            {formatLeaveRange(r)}
-          </Tag>
-        ))}
-      </Space>
-    </Space>
-  );
-};
 
 const DEFAULT_PARAMS = { page: 1, pageSize: 18 };
 
@@ -147,6 +86,8 @@ const getPositionLabel = (pos: string | undefined, t: (k: string) => string): st
     MANAGER: t('employee.positions.manager'),
     ADMIN_STAFF: t('employee.positions.adminStaff'),
     CONTRACT_STAFF: t('employee.positions.contractStaff'),
+    SYSADMIN: t('employee.positions.sysadmin'),
+    OTHER_STAFF: t('employee.positions.otherStaff'),
   };
   return map[pos] ?? POSITION_MAP[pos as keyof typeof POSITION_MAP] ?? pos;
 };
@@ -180,6 +121,139 @@ const getLeaveTypeLabel = (lt: string | undefined, t: (k: string) => string): st
   return map[lt] ?? LEAVE_TYPE_MAP[lt as keyof typeof LEAVE_TYPE_MAP] ?? lt;
 };
 
+const LEAVE_TYPE_COLORS: Record<string, string> = {
+  REGULAR_LEAVE: 'orange',
+  ANNUAL_LEAVE: 'blue',
+};
+
+/** 一段排休：假別標籤＋日期（同一個 Tag，日期單獨一個 span） */
+const LeavePeriodTag: FC<{
+  period: LeavePeriod;
+  onClose?: () => void;
+  closeLabel?: string;
+}> = ({ period, onClose, closeLabel }) => {
+  const { t } = useTranslation();
+  return (
+    <Tag
+      color={LEAVE_TYPE_COLORS[period.leaveType]}
+      closable={!!onClose}
+      onClose={onClose}
+      closeIcon={onClose ? <CloseOutlined aria-label={closeLabel} /> : undefined}
+    >
+      <span>{getLeaveTypeLabel(period.leaveType, t)}</span> <span>{formatPeriod(period)}</span>
+    </Tag>
+  );
+};
+
+interface DesignatedLeavesEditorProps {
+  value?: LeavePeriod[];
+  onChange?: (value: LeavePeriod[]) => void;
+  /** 是否停用編輯（例如目前使用者不具備 employee:designate_leave 權限，僅組長／經理／
+   * 管理員可鍵入已知休假日），停用時僅顯示現有休假日清單，不可新增或移除 */
+  disabled?: boolean;
+  pickerOpen?: boolean;
+  onPickerOpenChange?: (open: boolean) => void;
+}
+
+/**
+ * 指定排休設定介面
+ * 先選假別，再選日期區間新增；每一段各自記錄假別。
+ * 和已有的排休重疊時不新增並提示；日期相連且假別相同會自動合併。
+ */
+const DesignatedLeavesEditor: FC<DesignatedLeavesEditorProps> = ({
+  value = [],
+  onChange,
+  disabled = false,
+  pickerOpen,
+  onPickerOpenChange,
+}) => {
+  const { t } = useTranslation();
+  const [leaveType, setLeaveType] = useState<LeaveType>('REGULAR_LEAVE');
+  const [error, setError] = useState('');
+  // 日期選擇器關閉時可能把同一段日期再通知一次；剛新增成功的那一段不要當成重疊
+  const lastAdded = useRef<{ key: string; at: number } | null>(null);
+
+  const handleAdd = useCallback(
+    (dates: [Dayjs | null, Dayjs | null] | null) => {
+      if (!dates?.[0] || !dates?.[1]) return;
+      const start = dates[0].format('YYYY-MM-DD');
+      const end = dates[1].format('YYYY-MM-DD');
+      const key = `${start}|${end}|${leaveType}`;
+      if (lastAdded.current?.key === key && Date.now() - lastAdded.current.at < 1000) return;
+      const result = addPeriod(value, { start, end, leaveType });
+      onPickerOpenChange?.(false);
+      if (!result.ok) {
+        setError(t('employee.leaveOverlap'));
+        return;
+      }
+      setError('');
+      lastAdded.current = { key, at: Date.now() };
+      onChange?.(result.periods);
+    },
+    [value, leaveType, onChange, onPickerOpenChange, t],
+  );
+
+  // 移除一段
+  const handleRemove = useCallback(
+    (p: LeavePeriod) => {
+      setError('');
+      onChange?.(
+        value.filter(
+          (x) => !(x.start === p.start && x.end === p.end && x.leaveType === p.leaveType),
+        ),
+      );
+    },
+    [value, onChange],
+  );
+
+  return (
+    <Space direction="vertical" style={{ width: '100%' }} size="small">
+      <Radio.Group
+        value={leaveType}
+        disabled={disabled}
+        onChange={(e) => {
+          setLeaveType(e.target.value as LeaveType);
+          setError('');
+          onPickerOpenChange?.(true);
+        }}
+      >
+        <Radio value="REGULAR_LEAVE">{t('employee.leaveTypes.regular')}</Radio>
+        <Radio value="ANNUAL_LEAVE">{t('employee.leaveTypes.annual')}</Radio>
+        <Radio value="OTHER_LEAVE">{t('employee.leaveTypes.other')}</Radio>
+      </Radio.Group>
+      <DatePicker.RangePicker
+        open={pickerOpen}
+        onOpenChange={(open) => {
+          if (open) setError('');
+          onPickerOpenChange?.(open);
+        }}
+        style={{ width: '100%' }}
+        format="YYYY-MM-DD"
+        value={null}
+        onChange={handleAdd}
+        placeholder={[t('employee.leaveStart'), t('employee.leaveEnd')]}
+        disabled={disabled}
+        status={error ? 'error' : undefined}
+      />
+      {error && (
+        <div role="alert" style={{ color: 'var(--ant-color-error, #ff4d4f)' }}>
+          {error}
+        </div>
+      )}
+      <Space size={[4, 4]} wrap>
+        {value.map((p) => (
+          <LeavePeriodTag
+            key={`${p.start}-${p.end}-${p.leaveType}`}
+            period={p}
+            onClose={disabled ? undefined : () => handleRemove(p)}
+            closeLabel={t('employee.removeDesignatedLeave', { date: formatPeriod(p) })}
+          />
+        ))}
+      </Space>
+    </Space>
+  );
+};
+
 const getAreaLabel = (area: string | undefined, t: (k: string) => string): string => {
   if (!area) return '';
   const map: Record<string, string> = {
@@ -193,6 +267,14 @@ const getAreaLabel = (area: string | undefined, t: (k: string) => string): strin
 
 // 員工一覽、匯出的「組別」：群組名稱已含早／晚（北早、北一晚…），不再另外顯示班別
 const getDisplayGroup = (record: Employee, t: (k: string) => string): string => {
+  // 副理、行政、其他人員不屬於任何組別；副理顯示負責的大區
+  if (NO_GROUP_POSITIONS.includes(record.position)) {
+    return record.zoneNames?.length ? record.zoneNames.join('、') : '-';
+  }
+  // 主任、副理可有多個組別：全部列出
+  if ((record.groupNames?.length ?? 0) > 1) {
+    return (record.groupNames ?? []).map((n) => getAreaLabel(n, t)).join('、');
+  }
   if (record.area) return getAreaLabel(record.area, t);
   return record.groupName || '-';
 };
@@ -229,9 +311,6 @@ function renderEmployeeCard(
               <div className="management-card-title" title={record.name}>
                 {record.name}
               </div>
-              <div className="management-card-subtitle">
-                {t('employee.employeeNo')}：{record.employeeNo}
-              </div>
             </div>
           </Space>
           {canDelete && (
@@ -253,7 +332,7 @@ function renderEmployeeCard(
           <div style={{ fontWeight: 700, color: '#000', fontSize: 15, marginBottom: 8 }}>
             {getPositionLabel(record.position, t)}
           </div>
-          <div>{`${t('employee.phoneLabel')}：${formatPhone(record.phone)}`}</div>
+          <div>{`${t('employee.phoneLabel')}：${formatPhone(record.phone) || '未填'}`}</div>
           {record.email && <div>{`${t('employee.emailLabel')}：${record.email}`}</div>}
           <div className="management-card-group-line">
             <span>{t('employee.group')}：</span>
@@ -270,18 +349,15 @@ function renderEmployeeCard(
         </div>
         <div className="management-card-note" style={{ minHeight: '2.8em', marginBottom: 8 }}>
           <span>{t('employee.designatedLeave')}：</span>
-          {record.leaveType && (
-            <Tag color="orange" style={{ marginInlineEnd: 4 }}>
-              {getLeaveTypeLabel(record.leaveType, t)}
-            </Tag>
+          {getLeavePeriods(record).length > 0 ? (
+            <Space size={[4, 4]} wrap>
+              {getLeavePeriods(record).map((p) => (
+                <LeavePeriodTag key={`${p.start}-${p.end}-${p.leaveType}`} period={p} />
+              ))}
+            </Space>
+          ) : (
+            <span>-</span>
           )}
-          <span>
-            {(record.designatedLeaves ?? []).length > 0
-              ? formatLeaveRanges(record.designatedLeaves)
-              : record.leaveType
-                ? ''
-                : '-'}
-          </span>
         </div>
         <div className="management-card-licenses">
           <Space size={[4, 4]} wrap>
@@ -328,22 +404,32 @@ const EmployeePage: FC = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [form] = Form.useForm<EmployeeFormData>();
-  const canEditLicense = user?.role === 'ADMIN' || user?.role === 'MANAGER';
+  const canEditLicense =
+    user?.role === 'ADMIN' || user?.role === 'MANAGER' || user?.role === 'LEADER';
   const watchedLicenses = (Form.useWatch('licenses', form) as string[] | undefined) ?? [];
+  // 職位是主任時，組別可以多選；副理改選負責大區；行政、其他人員不屬於任何組別
+  const watchedPosition = Form.useWatch('position', form) as string | undefined;
+  const multiGroup = MULTI_GROUP_POSITIONS.includes(watchedPosition as PositionType);
+  const noGroup = NO_GROUP_POSITIONS.includes(watchedPosition as PositionType);
+  const isManagerPosition = watchedPosition === 'MANAGER';
   const { data: regionData } = useRegionAreas();
 
-  // 組別選單：後端的 12 個群組，值是群組 id
-  const localizedAreaOptions = useMemo(
-    () => (regionData?.regions ?? []).map((r) => ({ label: r.name, value: r.id })),
+  // 組別選單：依大區分組，值是群組 id
+  const localizedAreaOptions = useMemo(() => toRegionOptions(regionData), [regionData]);
+
+  // 大區選單（副理負責的大區）
+  const zoneOptions = useMemo(
+    () => (regionData?.zones ?? []).map((z) => ({ label: z.name, value: z.id })),
     [regionData],
   );
 
-  // 群組名稱以「晚」結尾就是晚班，其餘早班（北早、北一晚、桃竹晚…）
+  // 員工班別跟著群組設定的班別；不分班的群組看名稱，以「晚」結尾是晚班，其餘早班
   const shiftOfGroup = useCallback(
-    (groupId?: string) =>
-      (regionData?.regions.find((r) => r.id === groupId)?.name ?? '').endsWith('晚')
-        ? '晚班'
-        : '早班',
+    (groupId?: string) => {
+      const region = regionData?.regions.find((r) => r.id === groupId);
+      if (region?.shift && region.shift !== '不分班') return region.shift;
+      return (region?.name ?? '').endsWith('晚') ? '晚班' : '早班';
+    },
     [regionData],
   );
   const [datePickerOpen, setDatePickerOpen] = useState(false);
@@ -351,16 +437,18 @@ const EmployeePage: FC = () => {
   // 取得員工資料（組長僅撈取所屬組別，經理/管理員撈取全量），供 AutoComplete 動態產生姓名與員工編號模糊搜尋
   const allEmployeeQuery = useEmployeeList({
     page: 1,
-    pageSize: 200,
+    pageSize: 500,
     area: isLeader ? leaderArea : undefined,
+    // 主任的員工頁只列自己負責群組的員工（同大區、互看大區的員工在班表總覽看）
+    ...(isLeader ? { ownRegionsOnly: true } : {}),
   });
 
   // 判斷是否為組長本人（組長管理組員，不應包含組長自己）
   const isLeaderSelf = useCallback(
     (e: Employee) => {
       if (!isLeader) return false;
-      // 真後端：登入的使用者 id 和員工資料的 id 是兩套編號，不能比對；員工編號是唯一的，只用它
-      if (isRealApi) return Boolean(user?.employeeNo) && e.employeeNo === user?.employeeNo;
+      // 真後端：登入者的 id 就是員工資料的 id（users.id），用 id 比對；員工編號可能是空的，不能拿來認人
+      if (isRealApi) return Boolean(user?.id) && e.id === user?.id;
       return (
         e.id === user?.id ||
         (Boolean(user?.employeeNo) && e.employeeNo === user?.employeeNo) ||
@@ -381,14 +469,8 @@ const EmployeePage: FC = () => {
     list.forEach((e) => {
       if (e.name && !optionsMap.has(`name-${e.name}`)) {
         optionsMap.set(`name-${e.name}`, {
-          label: `${e.name} (${e.employeeNo || '員工'})`,
+          label: e.name,
           value: e.name,
-        });
-      }
-      if (e.employeeNo && !optionsMap.has(`no-${e.employeeNo}`)) {
-        optionsMap.set(`no-${e.employeeNo}`, {
-          label: `${e.employeeNo} (${e.name})`,
-          value: e.employeeNo,
         });
       }
     });
@@ -410,18 +492,22 @@ const EmployeePage: FC = () => {
     state.hasPermission(PERMISSIONS.EMPLOYEE_DESIGNATE_LEAVE),
   );
   const canDelete = usePermissionStore((state) => state.hasPermission(PERMISSIONS.EMPLOYEE_DELETE));
-
+  const canResetPassword = usePermissionStore((state) =>
+    state.hasPermission(PERMISSIONS.EMPLOYEE_RESET_PASSWORD),
+  );
   const createMutation = useCreateEmployee();
   const updateMutation = useUpdateEmployee();
   const deleteMutation = useDeleteEmployee();
 
   const [staffForm] = Form.useForm<EmployeeFormData>();
+  const watchedStaffLicenses = (Form.useWatch('licenses', staffForm) as string[] | undefined) ?? [];
 
   // Wraps useEmployeeList to satisfy BaseTable's queryHook signature
   function useEmployeeListQuery(): QueryResult<PaginatedResponse<Employee>> {
     const effectiveParams = {
       ...filters,
       area: isLeader ? leaderArea : filters.area,
+      ...(isLeader ? { ownRegionsOnly: true } : {}),
     };
     const query = useEmployeeList(effectiveParams) as QueryResult<PaginatedResponse<Employee>>;
     const rawData = query.data;
@@ -440,7 +526,7 @@ const EmployeePage: FC = () => {
     return isLeader ? { ...query, data } : query;
   }
 
-  const { data: allEmployeesData } = useEmployeeList({ page: 1, pageSize: 100 });
+  const { data: allEmployeesData } = useEmployeeList({ page: 1, pageSize: 500 });
   const currentStaffEmployee = useMemo(() => {
     if (!isStaff) return null;
     return (
@@ -478,31 +564,32 @@ const EmployeePage: FC = () => {
         email: currentStaffEmployee.email,
         employeeNo: currentStaffEmployee.employeeNo,
         position: currentStaffEmployee.position,
-        area: currentStaffEmployee.area || '台北',
-        shift: currentStaffEmployee.shift || '早班',
-        leaveType: currentStaffEmployee.leaveType || 'REGULAR_LEAVE',
-        designatedLeaves: currentStaffEmployee.designatedLeaves || [],
+        area: currentStaffEmployee.area || undefined,
+        shift: currentStaffEmployee.shift || undefined,
+        leaves: getLeavePeriods(currentStaffEmployee),
         licenses:
           (currentStaffEmployee.licenses ?? []).length > 0
             ? currentStaffEmployee.licenses
             : ['NONE'],
+        licenseDetails: getLicenseItems(currentStaffEmployee),
       });
     }
   }, [currentStaffEmployee, isStaff, staffForm]);
 
   const handleStaffSave = useCallback(async () => {
     if (!currentStaffEmployee) return;
-    const values = await staffForm.validateFields();
-    const area = currentStaffEmployee.area || values.area || '台北';
-    const shift = currentStaffEmployee.shift || values.shift || '早班';
+    // 員工自己只能改姓名、電話；組別、班別、Email 不送出（表單裡只是顯示用，Email 只有行政可以改）
+    const {
+      area: _area,
+      shift: _shift,
+      email: _email,
+      ...values
+    } = await staffForm.validateFields();
     const payload = {
       ...values,
-      area,
-      shift,
-      groupName: `${area} ${shift}`,
-      groupId: `${area}-${shift}`,
       position: currentStaffEmployee.position,
       employeeNo: currentStaffEmployee.employeeNo,
+      leaves: getLeavePeriods(currentStaffEmployee),
       designatedLeaves: currentStaffEmployee.designatedLeaves || [],
     };
     await updateMutation.mutateAsync({ id: currentStaffEmployee.id, data: payload });
@@ -548,9 +635,14 @@ const EmployeePage: FC = () => {
         employeeNo: record.employeeNo,
         position: record.position,
         area: record.groupId,
+        groupIds: record.groupIds?.length
+          ? record.groupIds
+          : record.groupId
+            ? [record.groupId]
+            : [],
+        zoneIds: record.zoneIds ?? [],
         shift: record.shift || '早班',
-        leaveType: record.leaveType || 'REGULAR_LEAVE',
-        designatedLeaves: record.designatedLeaves || [],
+        leaves: getLeavePeriods(record),
         licenses: (record.licenses ?? []).length > 0 ? record.licenses : ['NONE'],
         licenseDetails: record.licenseDetails ?? [],
       });
@@ -569,11 +661,28 @@ const EmployeePage: FC = () => {
   // 送出表單：依是否為編輯模式呼叫更新或建立 API
   const handleModalOk = useCallback(async () => {
     const values = await form.validateFields();
+    // 主任可多選組別，一般員工只有一個（第一個是主要組別）；副理、行政、其他人員不屬於任何組別
+    const groupIds = NO_GROUP_POSITIONS.includes(values.position as PositionType)
+      ? []
+      : MULTI_GROUP_POSITIONS.includes(values.position as PositionType)
+        ? (values.groupIds ?? [])
+        : values.area
+          ? [values.area]
+          : [];
+    const primaryGroupId = groupIds[0] ?? '';
     const payload = {
       ...values,
-      groupId: values.area ?? '',
+      groupId: primaryGroupId,
+      groupIds,
+      // 副理負責的大區：只有管理員可以設定，其他人不送，避免被後端擋下
+      zoneIds:
+        values.position === 'MANAGER' && user?.role === 'ADMIN'
+          ? (values.zoneIds ?? [])
+          : undefined,
+      // 每一段排休各有假別（leaves）；同時帶展開成每一天的清單，相容舊的使用端
+      designatedLeaves: expandPeriods(values.leaves ?? []),
       // 畫面上不再選班別：由群組名稱決定（「…晚」＝晚班，其餘早班），後端資料維持一致
-      shift: shiftOfGroup(values.area),
+      shift: primaryGroupId ? shiftOfGroup(primaryGroupId) : undefined,
       licenseDetails: canEditLicense
         ? buildLicenseDetails(values.licenses ?? [], values.licenseDetails)
         : undefined,
@@ -600,7 +709,9 @@ const EmployeePage: FC = () => {
         content: (
           <>
             <div>
-              {t('employee.deleteConfirm', { name: `${record.name} ${record.employeeNo}` })}
+              {t('employee.deleteConfirm', {
+                name: record.employeeNo ? `${record.name} ${record.employeeNo}` : record.name,
+              })}
             </div>
             <div style={{ marginTop: 8, opacity: 0.65 }}>{t('employee.deleteHint')}</div>
           </>
@@ -616,16 +727,46 @@ const EmployeePage: FC = () => {
     },
     [deleteMutation, t],
   );
-
+  // 重設密碼：改回預設密碼 Ecolab1234，員工下次登入時會被要求變更密碼
+  const handleResetPassword = useCallback(() => {
+    if (!editingEmployee) return;
+    Modal.confirm({
+      title: '重設密碼',
+      content: (
+        <>
+          <div>
+            確定要把「{editingEmployee.name}」的密碼重設為預設密碼 <code>Ecolab1234</code>？
+          </div>
+          <div style={{ marginTop: 8, opacity: 0.65 }}>員工下次登入時，系統會要求他變更密碼。</div>
+        </>
+      ),
+      okText: '確認重設',
+      cancelText: t('common.cancel'),
+      onOk: async () => {
+        try {
+          await employeeApi.resetPassword(editingEmployee.id);
+          message.success('密碼已重設為預設密碼');
+        } catch (e) {
+          message.error((e as Error).message || '重設密碼失敗');
+          throw e;
+        }
+      },
+    });
+  }, [editingEmployee, t]);
   const localizedPositionOptions = useMemo(
-    () => [
-      { label: t('employee.positions.staff'), value: 'STAFF' },
-      { label: t('employee.positions.contractStaff'), value: 'CONTRACT_STAFF' },
-      { label: t('employee.positions.leader'), value: 'LEADER' },
-      { label: t('employee.positions.manager'), value: 'MANAGER' },
-      { label: t('employee.positions.adminStaff'), value: 'ADMIN_STAFF' },
-    ],
-    [t],
+    () =>
+      [
+        { label: t('employee.positions.staff'), value: 'STAFF' },
+        { label: t('employee.positions.contractStaff'), value: 'CONTRACT_STAFF' },
+        { label: t('employee.positions.leader'), value: 'LEADER' },
+        { label: t('employee.positions.manager'), value: 'MANAGER' },
+        { label: t('employee.positions.adminStaff'), value: 'ADMIN_STAFF' },
+        { label: t('employee.positions.sysadmin'), value: 'SYSADMIN' },
+        { label: t('employee.positions.otherStaff'), value: 'OTHER_STAFF' },
+        // System Admin 這個職位只有登入者本身就是 SYSADMIN 時才看得到，
+        // 避免行政(ADMIN)在員工表單上把別人設成 System Admin
+      ].filter((opt) => opt.value !== 'SYSADMIN' || user?.role === 'SYSADMIN'),
+    [t, user?.role],
   );
 
   const localizedLicenseOptions = useMemo(
@@ -688,7 +829,7 @@ const EmployeePage: FC = () => {
     {
       title: t('employee.group'),
       key: 'group',
-      width: 120,
+      width: 160,
       render: (_value, record) => {
         const displayGroup = getDisplayGroup(record, t);
         return (
@@ -706,15 +847,16 @@ const EmployeePage: FC = () => {
       width: 220,
       render: (_value, record) => (
         <Space size={[4, 4]} wrap>
-          {record.leaveType && <Tag color="orange">{getLeaveTypeLabel(record.leaveType, t)}</Tag>}
-          {groupLeaveRanges(record.designatedLeaves).map((r) => (
-            <Tag key={r.start}>{formatLeaveRange(r)}</Tag>
+          {getLeavePeriods(record).map((p) => (
+            <LeavePeriodTag key={`${p.start}-${p.end}-${p.leaveType}`} period={p} />
           ))}
         </Space>
       ),
       exportHeader: t('employee.designatedLeave'),
       exportKey: (record) =>
-        `${record.leaveType ? getLeaveTypeLabel(record.leaveType, t) + ' ' : ''}${formatLeaveRanges(record.designatedLeaves)}`,
+        getLeavePeriods(record)
+          .map((p) => `${getLeaveTypeLabel(p.leaveType, t)} ${formatPeriod(p)}`)
+          .join('、'),
     },
     {
       title: t('employee.licenses'),
@@ -760,7 +902,7 @@ const EmployeePage: FC = () => {
     },
   ];
   const visibleColumns = canDelete ? columns : columns.filter((c) => c.key !== 'actions');
-
+  const staffArea = currentStaffEmployee?.area;
   return (
     <div className="employee-page">
       {isStaff ? (
@@ -769,17 +911,19 @@ const EmployeePage: FC = () => {
             title={
               <Space>
                 <Avatar
-                  style={{ backgroundColor: getGroupColor(currentStaffEmployee?.area || '台北') }}
+                  style={{
+                    backgroundColor: staffArea ? getGroupColor(staffArea) : '#bfbfbf',
+                  }}
                 >
-                  {getAreaShortLabel(currentStaffEmployee?.area || '台北')}
+                  {staffArea ? getAreaShortLabel(staffArea) : '－'}
                 </Avatar>
                 <span style={{ fontSize: 16, fontWeight: 700 }}>員工個人資料</span>
+                {/* 沒有組別時顯示「未分組」，不要預設成台北組 */}
                 <Tag
-                  color={getGroupColor(currentStaffEmployee?.area || '台北')}
+                  color={staffArea ? getGroupColor(staffArea) : undefined}
                   style={{ fontWeight: 700, marginInlineStart: 4 }}
                 >
-                  {getAreaShortLabel(currentStaffEmployee?.area || '台北')} ·{' '}
-                  {currentStaffEmployee?.area || '台北'}組
+                  {staffArea ? `${getAreaShortLabel(staffArea)} · ${staffArea}組` : '未分組'}
                 </Tag>
               </Space>
             }
@@ -793,28 +937,27 @@ const EmployeePage: FC = () => {
               >
                 <Input placeholder={t('employee.namePlaceholder')} />
               </Form.Item>
-              <Form.Item
-                name="phone"
-                label={t('employee.phone')}
-                rules={[{ required: true, message: t('employee.phoneRequired') }]}
-              >
+              <Form.Item name="phone" label={t('employee.phone')}>
                 <Input placeholder={t('employee.phonePlaceholder')} />
               </Form.Item>
+              <div style={{ textAlign: 'right', marginBottom: 8 }}>
+                <Button type="primary" loading={updateMutation.isPending} onClick={handleStaffSave}>
+                  儲存
+                </Button>
+              </div>
+
+              <Divider>以下僅供查看</Divider>
               <Form.Item
                 name="email"
                 label={t('employee.email')}
-                rules={[
-                  { required: true, message: t('employee.emailRequired') },
-                  { type: 'email', message: t('employee.emailInvalid') },
-                ]}
+                extra="Email 是登入帳號，需要修改請聯絡行政"
               >
-                <Input placeholder={t('employee.emailPlaceholder')} />
+                <Input disabled />
               </Form.Item>
               <Form.Item
                 name="employeeNo"
                 label={t('employee.employeeNo')}
-                tooltip="此員工編號即為系統登入帳號"
-                extra="此編號為系統登入帳號（不可修改）"
+                extra="員工編號不可修改"
               >
                 <Input disabled />
               </Form.Item>
@@ -831,74 +974,35 @@ const EmployeePage: FC = () => {
                 </Row>
               </Form.Item>
 
+              <Alert
+                type="info"
+                showIcon
+                message={t('employee.leaveAndLicensePermissionHint')}
+                style={{ marginBottom: 12 }}
+              />
+
               <Form.Item label={t('employee.designatedLeave')}>
-                <Alert
-                  type="info"
-                  showIcon
-                  message="此欄位僅限主任以上職位編輯"
-                  description="員工個人如需安排指定排休或特休，請向直屬主任提出申請由主任統一排定。"
-                  style={{ marginBottom: 12 }}
-                />
-                <Form.Item name="leaveType" noStyle initialValue="REGULAR_LEAVE">
-                  <Radio.Group disabled style={{ marginBottom: 8 }}>
-                    <Radio value="REGULAR_LEAVE">{t('employee.leaveTypes.regular')}</Radio>
-                    <Radio value="ANNUAL_LEAVE">{t('employee.leaveTypes.annual')}</Radio>
-                    <Radio value="OTHER_LEAVE">{t('employee.leaveTypes.other')}</Radio>
-                  </Radio.Group>
-                </Form.Item>
-                <Form.Item name="designatedLeaves" initialValue={[]}>
+                <Form.Item name="leaves" initialValue={[]}>
                   <DesignatedLeavesEditor disabled={true} />
                 </Form.Item>
               </Form.Item>
 
-              <Form.Item
-                name="licenses"
-                label={t('employee.licenses')}
-                initialValue={['NONE']}
-                rules={[
-                  {
-                    validator: (_rule, value: LicenseType[] = []) => {
-                      if (hasLicenseConflict(value)) {
-                        return Promise.reject(new Error(t('employee.licenseConflict')));
-                      }
-                      return Promise.resolve();
-                    },
-                  },
-                ]}
-              >
-                <Select
-                  mode="multiple"
-                  placeholder={t('employee.licensesPlaceholder')}
-                  options={localizedLicenseOptions}
-                  allowClear
-                  onChange={(selectedValues: LicenseType[]) => {
-                    let newValues = selectedValues;
-                    if (selectedValues.includes('NONE')) {
-                      if (selectedValues[selectedValues.length - 1] === 'NONE') {
-                        newValues = ['NONE'];
-                      } else {
-                        newValues = selectedValues.filter((v) => v !== 'NONE');
-                      }
-                    }
-                    if (newValues.length === 0) {
-                      newValues = ['NONE'];
-                    }
-                    staffForm.setFieldsValue({ licenses: newValues });
-                  }}
-                />
+              <Form.Item label={t('employee.licenses')}>
+                <Form.Item name="licenses" initialValue={['NONE']} hidden>
+                  <Select mode="multiple" options={localizedLicenseOptions} />
+                </Form.Item>
+                {watchedStaffLicenses.filter((c) => c !== 'NONE').length === 0 ? (
+                  <Tag>{t('customer.licenseNone')}</Tag>
+                ) : (
+                  <Form.Item name="licenseDetails" initialValue={[]} noStyle>
+                    <LicensePeriodEditor
+                      licenses={watchedStaffLicenses}
+                      getLabel={(c) => getLicenseLabel(c, t)}
+                      disabled
+                    />
+                  </Form.Item>
+                )}
               </Form.Item>
-
-              <div style={{ marginTop: 24, textAlign: 'right' }}>
-                <Button
-                  type="primary"
-                  size="large"
-                  loading={updateMutation.isPending}
-                  onClick={handleStaffSave}
-                  style={{ minWidth: 140 }}
-                >
-                  儲存個人資料
-                </Button>
-              </div>
             </Form>
           </Card>
         </div>
@@ -956,6 +1060,27 @@ const EmployeePage: FC = () => {
             </div>
           }
         />
+        {editingEmployee && canResetPassword && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              marginBottom: 16,
+              padding: '8px 12px',
+              background: '#fafafa',
+              borderRadius: 8,
+            }}
+          >
+            <span style={{ fontSize: 13, color: '#595959' }}>
+              員工忘記密碼時，可以重設為預設密碼
+            </span>
+            <Button icon={<KeyOutlined />} onClick={handleResetPassword}>
+              重設密碼
+            </Button>
+          </div>
+        )}
         <Form form={form} layout="vertical">
           <Form.Item
             name="name"
@@ -964,11 +1089,7 @@ const EmployeePage: FC = () => {
           >
             <Input placeholder={t('employee.namePlaceholder')} />
           </Form.Item>
-          <Form.Item
-            name="phone"
-            label={t('employee.phone')}
-            rules={[{ required: true, message: t('employee.phoneRequired') }]}
-          >
+          <Form.Item name="phone" label={t('employee.phone')}>
             <Input placeholder={t('employee.phonePlaceholder')} />
           </Form.Item>
           <Form.Item
@@ -978,14 +1099,21 @@ const EmployeePage: FC = () => {
               { required: true, message: t('employee.emailRequired') },
               { type: 'email', message: t('employee.emailInvalid') },
             ]}
+            extra={
+              editingEmployee && user?.role !== 'ADMIN'
+                ? 'Email 是登入帳號，只有行政可以修改'
+                : undefined
+            }
           >
-            <Input placeholder={t('employee.emailPlaceholder')} />
+            <Input
+              placeholder={t('employee.emailPlaceholder')}
+              disabled={Boolean(editingEmployee) && user?.role !== 'ADMIN'}
+            />
           </Form.Item>
           <Form.Item
             name="employeeNo"
             label={t('employee.employeeNo')}
-            rules={[{ required: true, message: t('employee.employeeNoRequired') }]}
-            extra="此編號將作為該員工登入排班系統之唯一帳號"
+            extra="非必填；有填的話不可與其他員工重複"
           >
             <Input placeholder="例如：E001、STAFF01" />
           </Form.Item>
@@ -997,36 +1125,90 @@ const EmployeePage: FC = () => {
             <Select
               placeholder={t('employee.positionPlaceholder')}
               options={localizedPositionOptions}
+              onChange={(next: string) => {
+                // 職位切換時整理組別：不屬於任何組別的職位清掉組別；主任可多選、一般員工只能選一個，帶著已選的組別過去
+                const toMulti = MULTI_GROUP_POSITIONS.includes(next as PositionType);
+                const { area, groupIds } = form.getFieldsValue(['area', 'groupIds']);
+                if (next !== 'MANAGER') form.setFieldsValue({ zoneIds: undefined });
+                if (NO_GROUP_POSITIONS.includes(next as PositionType)) {
+                  form.setFieldsValue({ area: undefined, groupIds: undefined });
+                } else if (toMulti) {
+                  if (!(groupIds?.length ?? 0) && area) form.setFieldsValue({ groupIds: [area] });
+                } else if (groupIds?.length) {
+                  form.setFieldsValue({ area: groupIds[0], groupIds: undefined });
+                }
+              }}
             />
           </Form.Item>
-          <Form.Item label={t('employee.group')} required style={{ marginBottom: 16 }}>
-            <Row gutter={12}>
-              <Col span={24}>
-                <Form.Item
-                  name="area"
-                  noStyle
-                  rules={[{ required: true, message: t('employee.groupRequired') }]}
-                >
-                  <Select
-                    placeholder={t('employee.groupPlaceholder')}
-                    options={localizedAreaOptions}
-                    style={{ width: '100%' }}
-                  />
-                </Form.Item>
-              </Col>
-            </Row>
-          </Form.Item>
+          {noGroup ? (
+            isManagerPosition ? (
+              <Form.Item
+                name="zoneIds"
+                label={t('employee.zone')}
+                extra={t('employee.zoneHint')}
+                rules={[{ required: true, message: t('employee.zoneRequired') }]}
+                style={{ marginBottom: 16 }}
+              >
+                <Select
+                  mode="multiple"
+                  placeholder={t('employee.zonePlaceholder')}
+                  options={zoneOptions}
+                  disabled={user?.role !== 'ADMIN'}
+                  style={{ width: '100%' }}
+                />
+              </Form.Item>
+            ) : (
+              <Form.Item label={t('employee.group')} style={{ marginBottom: 16 }}>
+                <Select
+                  disabled
+                  placeholder={t('employee.noGroupHint')}
+                  style={{ width: '100%' }}
+                />
+              </Form.Item>
+            )
+          ) : (
+            <Form.Item
+              label={t('employee.group')}
+              required
+              style={{ marginBottom: 16 }}
+              extra={multiGroup ? t('employee.groupMultiHint') : undefined}
+            >
+              <Row gutter={12}>
+                <Col span={24}>
+                  {multiGroup ? (
+                    <Form.Item
+                      name="groupIds"
+                      noStyle
+                      rules={[{ required: true, message: t('employee.groupRequired') }]}
+                    >
+                      <Select
+                        mode="multiple"
+                        placeholder={t('employee.groupMultiPlaceholder')}
+                        options={localizedAreaOptions}
+                        style={{ width: '100%' }}
+                      />
+                    </Form.Item>
+                  ) : (
+                    <Form.Item
+                      name="area"
+                      noStyle
+                      rules={[{ required: true, message: t('employee.groupRequired') }]}
+                    >
+                      <Select
+                        placeholder={t('employee.groupPlaceholder')}
+                        options={localizedAreaOptions}
+                        style={{ width: '100%' }}
+                      />
+                    </Form.Item>
+                  )}
+                </Col>
+              </Row>
+            </Form.Item>
+          )}
 
           <Form.Item label={t('employee.designatedLeave')}>
-            <Form.Item name="leaveType" noStyle initialValue="REGULAR_LEAVE">
-              <Radio.Group style={{ marginBottom: 8 }} onChange={() => setDatePickerOpen(true)}>
-                <Radio value="REGULAR_LEAVE">{t('employee.leaveTypes.regular')}</Radio>
-                <Radio value="ANNUAL_LEAVE">{t('employee.leaveTypes.annual')}</Radio>
-                <Radio value="OTHER_LEAVE">{t('employee.leaveTypes.other')}</Radio>
-              </Radio.Group>
-            </Form.Item>
             <Form.Item
-              name="designatedLeaves"
+              name="leaves"
               initialValue={[]}
               extra={!canDesignateLeave ? t('employee.designatedLeavePermissionHint') : undefined}
             >

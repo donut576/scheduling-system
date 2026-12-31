@@ -1,3 +1,4 @@
+import { loadTaskRegions } from './taskRegion.js';
 import { query } from '../db.js';
 import { validate, parseId } from '../utils/validate.js';
 import { parsePaging, toPage } from '../utils/pagination.js';
@@ -5,8 +6,8 @@ import { AppError, ERROR_CODES } from '../utils/response.js';
 import { getScope, customerScopeCondition, customerInRegionNames, CUSTOMER_REGION_JOIN, taskAssignedToMe } from './scope.js';
 import { hasPermission } from '../middleware/permission.js';
 
-export const TASK_TYPES = ['CONTRACT', 'ONETIME', 'ESR'];
-export const TASK_STATUSES = ['UNSCHEDULED', 'SCHEDULED', 'MODIFIED', 'CONFIRMED', 'PENDING_APPROVAL', 'CANCELLED'];
+export const TASK_TYPES = ['CONTRACT', 'ONETIME', 'ESR','NCS'];
+export const TASK_STATUSES = ['UNSCHEDULED', 'SCHEDULED', 'CANCELLED'];
 
 const LIST_SCHEMA = {
   keyword: { type: 'string', max: 50 },
@@ -17,13 +18,14 @@ const LIST_SCHEMA = {
   area: { type: 'string', max: 20 },
   groupId: { type: 'string', max: 18 },
   branchId: { type: 'string', max: 18 },
+  ownRegionsOnly: { type: 'enum', values: ['true', 'false'] },
 };
 
 // LIKE 的特殊符號要跳脫，避免使用者輸入 % 或 _ 變成萬用字元
 const likeEscape = (s) => s.replace(/[\\%_]/g, (m) => `\\${m}`);
 
 // 組出 WHERE 條件。全部用參數（$1、$2…），使用者輸入不會直接進 SQL 字串。
-export const buildTaskFilter = (filters, scope, { onlyScheduled = false, user = null } = {}) => {
+export const buildTaskFilter = (filters, scope, { onlyScheduled = false, user = null, hideCancelledFromNonAdmin = false } = {}) => {
   const where = [];
   const values = [];
   const add = (sql, v) => { values.push(v); where.push(sql.replace('?', `$${values.length}`)); };
@@ -33,7 +35,9 @@ export const buildTaskFilter = (filters, scope, { onlyScheduled = false, user = 
     const mine = taskAssignedToMe(user, values);
     where.push(mine ? `(${sc} OR ${mine})` : sc);
   }
-  if (onlyScheduled) where.push("t.status NOT IN ('UNSCHEDULED', 'CANCELLED', 'PENDING_APPROVAL')");
+  // 已取消的任務只有 SYSADMIN 看得到；只套用在任務列表頁（listTasks），不影響單筆查詢／寫入後的回傳
+  if (hideCancelledFromNonAdmin && (!user || user.role !== 'SYSADMIN')) where.push("t.status <> 'CANCELLED'");
+  if (onlyScheduled) where.push("t.status NOT IN ('UNSCHEDULED', 'CANCELLED')");
   if (filters.keyword) {
     values.push(`%${likeEscape(filters.keyword)}%`);
     const p = `$${values.length}`;
@@ -47,6 +51,18 @@ export const buildTaskFilter = (filters, scope, { onlyScheduled = false, user = 
   if (filters.area) {
     values.push([filters.area]);
     where.push(customerInRegionNames('c', `$${values.length}`));
+  }
+  // 主任只看自己負責轄區的任務（地圖用：車次由該轄區主任安排，互看轄區的任務不顯示）。
+  // 任務有轄區就比對任務的轄區；舊任務沒有轄區時，改用客戶地址所在的轄區判斷。其他角色不受影響。
+  if (filters.ownRegionsOnly === 'true' && user?.role === 'LEADER' && user.uid) {
+    values.push(user.uid);
+    const p = `$${values.length}::bigint`;
+    const own = `SELECT rl.region_id FROM region_leaders rl WHERE rl.user_id = ${p}
+      UNION SELECT ur.region_id FROM user_regions ur WHERE ur.user_id = ${p}
+      UNION SELECT ou.region_id FROM users ou WHERE ou.id = ${p} AND ou.region_id IS NOT NULL`;
+      where.push(`(t.region_id IN (${own}) OR (t.region_id IS NULL AND EXISTS (
+      SELECT 1 FROM region_areas ra WHERE ra.region_id IN (${own})
+        AND ra.city = c.city AND (ra.district IS NULL OR ra.district = c.district))))`);
   }
   if (filters.groupId) add('g.id = ?::bigint', parseId(filters.groupId));
   if (filters.branchId) add('c.id = ?::bigint', parseId(filters.branchId));
@@ -66,7 +82,7 @@ const ORDER_SQL = `ORDER BY
 export const BASE_SELECT = `SELECT t.id, t.task_type, t.status, t.alert_status,
   to_char(t.task_date, 'YYYY-MM-DD') AS date, t.time_mode,
   to_char(t.start_time, 'HH24:MI') AS start_time, to_char(t.end_time, 'HH24:MI') AS end_time,
-  (t.is_overnight OR COALESCE(t.end_time < t.start_time, FALSE)) AS is_overnight, t.time_remark, t.headcount, s.name AS shift, t.route, t.other_content_note, t.remarks,
+  (t.is_overnight OR COALESCE(t.end_time < t.start_time, FALSE)) AS is_overnight, t.time_remark, t.headcount, s.name AS shift, t.region_id, t.route, t.other_content_note, t.remarks,
   t.is_makeup, to_char(t.original_date, 'YYYY-MM-DD') AS original_date, t.makeup_reason,
   t.report_types, t.report_notes, t.override_remark, t.from_pending_id, t.series_id,
   t.created_by, t.created_at, t.updated_at, t.reject_reason, t.rejected_assignees,
@@ -80,7 +96,7 @@ LEFT JOIN shifts s ON s.id = t.shift_id`;
 const iso = (d) => (d instanceof Date ? d.toISOString() : d);
 
 // 資料庫列 → 前端 Task 格式（空值依前端慣例：日期、時間用空字串）
-export const mapTask = (row, { contents = [], assignees = [], series = null } = {}) => ({
+export const mapTask = (row, { contents = [], assignees = [], series = null, region = null } = {}) => ({
   id: String(row.id),
   groupId: String(row.group_id),
   groupName: row.group_name,
@@ -95,6 +111,9 @@ export const mapTask = (row, { contents = [], assignees = [], series = null } = 
   timeRemark: row.time_remark || undefined,
   headcount: row.headcount,
   shift: row.shift || '',
+  // 轄區：推算出來但班別對不上的不帶 id，編輯時請使用者自己選
+  regionId: region?.matchesShift ? region.id : undefined,
+  regionName: region?.matchesShift ? region.name : undefined,
   route: row.route || '',
   contents,
   otherContentNote: row.other_content_note || undefined,
@@ -121,7 +140,7 @@ export const mapTask = (row, { contents = [], assignees = [], series = null } = 
 
 // 一次補齊多筆任務的內容、指派人員、循環規則（避免每筆各查一次）
 export const loadRelations = async (rows) => {
-  if (rows.length === 0) return { contents: new Map(), assignees: new Map(), series: new Map() };
+  if (rows.length === 0) return { contents: new Map(), assignees: new Map(), series: new Map(), regions: new Map() };
   const ids = rows.map((r) => r.id);
   const seriesIds = [...new Set(rows.map((r) => r.series_id).filter(Boolean))];
   const [c, a, s] = await Promise.all([
@@ -158,14 +177,15 @@ export const loadRelations = async (rows) => {
     daysOfWeek: r.days_of_week || undefined, dayOfMonth: r.day_of_month || undefined,
     endType: r.end_type, endDate: r.end_date || undefined, endCount: r.end_count || undefined,
   }));
-  return { contents, assignees, series };
+  const regions = await loadTaskRegions(rows, assignees);
+  return { contents, assignees, series, regions };
 };
 
 export const listTasks = async (user, rawQuery) => {
   const filters = validate(rawQuery, LIST_SCHEMA);
   const paging = parsePaging(rawQuery);
   const scope = await getScope(user);
-  const { whereSql, values } = buildTaskFilter(filters, scope, { onlyScheduled: !hasPermission(user, 'task:view'), user });
+  const { whereSql, values } = buildTaskFilter(filters, scope, { onlyScheduled: !hasPermission(user, 'task:view'), user, hideCancelledFromNonAdmin: true });
   const n = values.length;
   const sql = `${BASE_SELECT} ${whereSql} ${ORDER_SQL} LIMIT $${n + 1} OFFSET $${n + 2}`;
   const countSql = `SELECT count(*)::int AS total FROM tasks t
@@ -177,7 +197,7 @@ export const listTasks = async (user, rawQuery) => {
   ]);
   const rel = await loadRelations(rows.rows);
   const list = rows.rows.map((r) => mapTask(r, {
-    contents: rel.contents.get(r.id) || [], assignees: rel.assignees.get(r.id) || [], series: rel.series.get(r.series_id) || null,
+    contents: rel.contents.get(r.id) || [], assignees: rel.assignees.get(r.id) || [], series: rel.series.get(r.series_id) || null, region: rel.regions.get(String(r.id)),
   }));
   return toPage(list, total.rows[0].total, paging);
 };
@@ -194,5 +214,5 @@ export const getTask = async (user, id) => {
   }
   const rel = await loadRelations(rows.rows);
   const r = rows.rows[0];
-  return mapTask(r, { contents: rel.contents.get(r.id) || [], assignees: rel.assignees.get(r.id) || [], series: rel.series.get(r.series_id) || null });
+  return mapTask(r, { contents: rel.contents.get(r.id) || [], assignees: rel.assignees.get(r.id) || [], series: rel.series.get(r.series_id) || null, region: rel.regions.get(String(r.id)) });
 };

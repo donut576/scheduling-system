@@ -40,6 +40,9 @@ const mockUpdateTaskMutateAsync = vi.fn().mockResolvedValue(undefined);
 vi.mock('@/queries/useCustomerQueries', () => ({
   useCustomerGroups: vi.fn(),
 }));
+vi.mock('@/queries/useRegionQueries', () => ({
+  useRegionAreas: () => ({ data: undefined }),
+}));
 vi.mock('@/queries/useEmployeeQueries', () => ({
   useEmployeeList: vi.fn(),
 }));
@@ -323,7 +326,7 @@ describe('SchedulePage', () => {
       await user.click(screen.getByText('員工'));
 
       await waitFor(() => {
-        expect(screen.getByRole('combobox', { name: '地區篩選' })).toBeInTheDocument();
+        expect(screen.getByRole('combobox', { name: '轄區篩選' })).toBeInTheDocument();
         expect(screen.getByRole('combobox', { name: '員工篩選' })).toBeInTheDocument();
         expect(screen.getByLabelText('前一日')).toBeInTheDocument();
         expect(screen.getByLabelText('後一日')).toBeInTheDocument();
@@ -368,7 +371,7 @@ describe('SchedulePage', () => {
       renderPage();
 
       const user = userEvent.setup();
-      const areaSelect = screen.getByRole('combobox', { name: '地區篩選' });
+      const areaSelect = screen.getByRole('combobox', { name: '轄區篩選' });
       await user.click(areaSelect);
       await user.click(await screen.findByTitle('台北'));
 
@@ -478,7 +481,7 @@ describe('SchedulePage', () => {
       useScheduleStore.setState({ dimension: 'employee' });
       renderPage();
 
-      expect(screen.getByRole('combobox', { name: '地區篩選' })).toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: '轄區篩選' })).toBeInTheDocument();
       expect(screen.getByRole('combobox', { name: '班別篩選' })).toBeInTheDocument();
       expect(screen.getByRole('combobox', { name: '員工篩選' })).toBeInTheDocument();
     });

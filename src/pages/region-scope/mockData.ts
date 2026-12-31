@@ -1,0 +1,151 @@
+/**
+ * 轄區範圍頁的暫時假資料（後端 API 完成前使用）。
+ * 內容為範例，不代表正式的群組與人員。
+ */
+import { TAIWAN_DISTRICTS } from '@/constants/taiwanDistricts';
+import type { RegionScopeData } from '@/types/regionScope';
+
+const all = (city: string): string[] => [...(TAIWAN_DISTRICTS[city] ?? [])];
+
+export const createMockRegionScope = (): RegionScopeData => ({
+  customerCounts: {
+    '新北市|烏來區': 2,
+    '桃園市|復興區': 1,
+    '宜蘭縣|宜蘭市': 3,
+    '宜蘭縣|羅東鎮': 2,
+    '花蓮縣|花蓮市': 4,
+    '基隆市|仁愛區': 1,
+    '金門縣|金城鎮': 1,
+    '台北市|中正區': 6,
+    '台中市|北屯區': 5,
+  },
+  people: [
+    { id: 'p1', name: '劉副理', role: 'MANAGER' },
+    { id: 'p2', name: '陳副理', role: 'MANAGER' },
+    { id: 'p3', name: '方副理', role: 'MANAGER' },
+    { id: 'p4', name: '趙副理', role: 'MANAGER' },
+    { id: 'p11', name: '王主任', role: 'LEADER' },
+    { id: 'p12', name: '李主任', role: 'LEADER' },
+    { id: 'p13', name: '陳主任', role: 'LEADER' },
+    { id: 'p14', name: '林主任', role: 'LEADER' },
+    { id: 'p15', name: '張主任', role: 'LEADER' },
+    { id: 'p16', name: '黃主任', role: 'LEADER' },
+    { id: 'p17', name: '吳主任', role: 'LEADER' },
+    { id: 'p18', name: '鄭主任', role: 'LEADER' },
+    { id: 'p19', name: '周主任', role: 'LEADER' },
+    { id: 'p20', name: '許主任', role: 'LEADER' },
+  ],
+  zones: [
+    { id: 'z1', name: '北區', sortOrder: 1, managerIds: ['p1'], peerZoneIds: ['z2'] },
+    { id: 'z2', name: '桃竹區', sortOrder: 2, managerIds: ['p1'], peerZoneIds: ['z1'] },
+    { id: 'z3', name: '中區', sortOrder: 3, managerIds: ['p2'], peerZoneIds: [] },
+    { id: 'z4', name: '嘉義區', sortOrder: 4, managerIds: ['p2'], peerZoneIds: [] },
+    { id: 'z5', name: '南區', sortOrder: 5, managerIds: ['p3'], peerZoneIds: [] },
+  ],
+  groups: [
+    {
+      id: 'g1',
+      name: '北早',
+      zoneId: 'z1',
+      shift: '早班',
+      color: '#005EB8',
+      leaderIds: ['p11'],
+      areas: {
+        台北市: ['士林區', '北投區', '內湖區', '中山區', '松山區', '大同區'],
+        新北市: ['淡水區', '五股區', '蘆洲區', '三重區', '新莊區'],
+      },
+    },
+    {
+      id: 'g2',
+      name: '北中',
+      zoneId: 'z1',
+      shift: '午班',
+      color: '#378ADD',
+      leaderIds: ['p11'],
+      areas: { 台北市: ['中正區', '萬華區'] },
+    },
+    {
+      id: 'g3',
+      name: '北晚',
+      zoneId: 'z1',
+      shift: '晚班',
+      color: '#0B3D91',
+      leaderIds: ['p12'],
+      areas: {
+        台北市: ['大安區', '信義區', '文山區', '南港區'],
+        新北市: ['板橋區', '中和區', '永和區', '新店區', '土城區', '樹林區'],
+      },
+    },
+    {
+      id: 'g4',
+      name: '桃一早',
+      zoneId: 'z2',
+      shift: '早班',
+      color: '#6CCB7E',
+      leaderIds: ['p13'],
+      areas: {
+        桃園市: ['桃園區', '中壢區', '平鎮區', '八德區', '楊梅區', '蘆竹區', '龜山區'],
+        新北市: ['林口區'],
+      },
+    },
+    {
+      id: 'g5',
+      name: '桃竹晚',
+      zoneId: 'z2',
+      shift: '晚班',
+      color: '#3BAF52',
+      leaderIds: ['p14'],
+      areas: {
+        桃園市: ['大溪區', '大園區', '觀音區', '新屋區', '龍潭區'],
+        新竹市: all('新竹市'),
+        新竹縣: all('新竹縣'),
+        苗栗縣: ['竹南鎮', '頭份市', '後龍鎮'],
+      },
+    },
+    {
+      id: 'g6',
+      name: '中早',
+      zoneId: 'z3',
+      shift: '早班',
+      color: '#F2A900',
+      leaderIds: ['p15'],
+      areas: { 台中市: all('台中市') },
+    },
+    {
+      id: 'g7',
+      name: '中晚',
+      zoneId: 'z3',
+      shift: '晚班',
+      color: '#8A5A00',
+      leaderIds: ['p16'],
+      areas: { 彰化縣: all('彰化縣'), 南投縣: all('南投縣') },
+    },
+    {
+      id: 'g8',
+      name: '嘉義',
+      zoneId: 'z4',
+      shift: '不分班',
+      color: '#8E5FC5',
+      leaderIds: ['p17', 'p18'],
+      areas: { 嘉義市: all('嘉義市'), 嘉義縣: all('嘉義縣'), 雲林縣: all('雲林縣') },
+    },
+    {
+      id: 'g9',
+      name: '南早',
+      zoneId: 'z5',
+      shift: '早班',
+      color: '#D71920',
+      leaderIds: ['p19'],
+      areas: { 台南市: all('台南市'), 高雄市: all('高雄市') },
+    },
+    {
+      id: 'g10',
+      name: '南晚',
+      zoneId: 'z5',
+      shift: '晚班',
+      color: '#8F0F14',
+      leaderIds: ['p20'],
+      areas: { 屏東縣: all('屏東縣') },
+    },
+  ],
+});

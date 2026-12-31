@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { diffTaskChanges, pickRegion } from '../src/services/taskChanges.js';
+import { diffTaskChanges } from '../src/services/taskChanges.js';
+import { pickRegion, shiftForTask } from '../src/services/taskRegion.js';
 
 const base = (o = {}) => ({
   id: '1', status: 'SCHEDULED', branchId: '10', date: '2026-12-15', timeMode: 'FIXED', startTime: '09:00', endTime: '11:00',
@@ -65,4 +66,16 @@ test('沒有班別資訊：依施作同仁所屬群組；都對不上取 id 最�
   assert.equal(pickRegion(cands, { assigneeRegionIds: ['3'] }), '3');
   assert.equal(pickRegion(cands, {}), '1');
   assert.equal(pickRegion([], {}), null);
+});
+
+test('選了轄區：班別跟著轄區；不分班的轄區依開始時間', () => {
+  assert.equal(shiftForTask({ name: '北午', shift: '午班' }, '09:00'), '午班');
+  assert.equal(shiftForTask({ name: '北二晚', shift: '晚班' }, '09:00'), '晚班');
+  assert.equal(shiftForTask({ name: '機動組', shift: '不分班' }, '09:00'), '早班');
+  assert.equal(shiftForTask({ name: '機動組', shift: '不分班' }, '18:00'), '晚班');
+  assert.equal(shiftForTask({ name: '機動組', shift: '不分班' }, null), '早班');
+});
+test('群組設定的班別優先於名稱結尾', () => {
+  const list = [{ id: '1', name: '北早', shift: '早班' }, { id: '9', name: '假日支援', shift: '晚班' }];
+  assert.equal(pickRegion(list, { shift: '晚班' }), '9');
 });

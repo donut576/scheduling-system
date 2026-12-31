@@ -1,7 +1,9 @@
 import React, { useEffect } from 'react';
 import { Drawer, Layout } from 'antd';
-import { Outlet } from 'react-router-dom';
+import { Outlet, useLocation } from 'react-router-dom';
 import { useAppStore } from '@/stores/useAppStore';
+import { useDictStore } from '@/stores/useDictStore';
+import { useRegionAreas } from '@/queries/useRegionQueries';
 import SideMenu from './SideMenu';
 import AppHeader from './AppHeader';
 import MapFloatingButton from './MapFloatingButton';
@@ -19,6 +21,17 @@ const { Content } = Layout;
  */
 const MainLayout: React.FC = () => {
   const { sidebarCollapsed, setSidebarCollapsed } = useAppStore();
+  const loadDict = useDictStore((state) => state.loadDict);
+  // 儀表板的卡片自己有白底，外框不再加白底，讓問候語直接放在灰色背景上
+  const isDashboard = useLocation().pathname === '/dashboard';
+
+  // 進入系統（已登入）時，從後端載入班別等下拉選單選項
+  useEffect(() => {
+    void loadDict();
+  }, [loadDict]);
+
+  // 進入系統時先載入轄區群組（含資料庫設定的群組顏色），群組標籤、班表、地圖的顏色都以它為準
+  useRegionAreas();
 
   // 元件掛載時預設收合側邊選單，避免進入頁面時 Drawer 自動展開
   useEffect(() => {
@@ -67,8 +80,8 @@ const MainLayout: React.FC = () => {
         <Content
           style={{
             margin: 16,
-            padding: 24,
-            background: '#fff',
+            padding: isDashboard ? '8px 8px 24px' : 24,
+            background: isDashboard ? 'transparent' : '#fff',
             borderRadius: 8,
             minHeight: 280,
           }}

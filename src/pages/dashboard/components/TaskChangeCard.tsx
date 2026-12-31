@@ -1,6 +1,7 @@
 /**
  * 員工「近期任務異動」卡片：主任指派／修改／取消任務時即時顯示的站內通知。
  * 第四種列表：日期塊 + 兩行內容；未讀＝左側藍點；時間在右上。
+ * 任務日期已過（今天以前）的異動不顯示。
  * 新增／修改＝主題藍、取消＝#B4483F（不加刪除線）。點開單筆詳細視窗並標為已讀。
  */
 import React, { useMemo, useState } from 'react';
@@ -39,6 +40,7 @@ import {
 } from '../shared';
 import { ACTION_META, contentLabel, timeText, type TaskAction } from '../sharedUtils';
 import { formatMonthDayWeek } from '../personalTasks';
+import '../dashboardCards.css';
 
 const TYPE_TO_ACTION: Record<string, TaskAction> = {
   TASK_CREATED: 'CREATED',
@@ -166,6 +168,7 @@ const TaskChangeCard: React.FC = () => {
     pageSize: 50,
     channel: 'IN_APP',
     recipientId: user?.id,
+    hidePastTasks: true, // 任務日期已過的不顯示（後端篩選）
   });
   const markRead = useMarkNotificationRead();
   const markAll = useMarkAllNotificationsRead();
@@ -188,6 +191,7 @@ const TaskChangeCard: React.FC = () => {
   return (
     <Card
       data-testid="recent-notifications-card"
+      className="dash-fixed-card"
       title={
         <Space size={8}>
           <SwapOutlined />
@@ -228,9 +232,13 @@ const TaskChangeCard: React.FC = () => {
               <div style={{ flex: 1, minWidth: 0 }}>
                 {p ? (
                   <>
-                    <div className="dash-d1">
+                    <div className="dash-d1 dash-d1--change">
                       <span className="dash-d1-time">{timeText(p.time, p.flexible)}</span>
-                      <span>
+                      {/* 手機才顯示：異動時間放在第一行右邊 */}
+                      <span className="dash-notify-inline">
+                        <TimeText>{formatNotifyTime(n.createdAt)}</TimeText>
+                      </span>
+                      <span className="dash-change-name">
                         {p.groupName} · {p.branchName}
                       </span>
                     </div>
@@ -244,7 +252,10 @@ const TaskChangeCard: React.FC = () => {
                   <div className="dash-d1">{n.subject}</div>
                 )}
               </div>
-              <span style={{ alignSelf: 'flex-start' }}>
+              <span
+                className={p ? 'dash-notify-side' : undefined}
+                style={{ alignSelf: 'flex-start' }}
+              >
                 <TimeText>{formatNotifyTime(n.createdAt)}</TimeText>
               </span>
             </div>

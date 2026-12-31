@@ -24,7 +24,7 @@ export interface LoginResponse {
 export interface UserProfile {
   id: string;
   name: string;
-  employeeNo: string;
+  employeeNo: string | null;
   role: RoleType;
   permissions: string[];
   groupId?: string;
@@ -40,7 +40,8 @@ export interface ChangePasswordRequest {
 }
 
 /** 使用者角色類型：管理員／行政／經理／組長／一般員工 */
-export type RoleType = 'ADMIN' | 'ADMIN_STAFF' | 'MANAGER' | 'LEADER' | 'STAFF';
+export type RoleType =
+  'ADMIN' | 'ADMIN_STAFF' | 'MANAGER' | 'LEADER' | 'STAFF' | 'SYSADMIN' | 'OTHER_STAFF';
 
 /** 忘記密碼（寄信重設）請求參數 */
 export interface ForgotPasswordRequest {

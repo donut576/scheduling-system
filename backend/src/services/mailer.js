@@ -13,20 +13,24 @@ const getTransporter = async () => {
   const { host, port, user, pass } = config.smtp;
   transporter = nodemailer.createTransport({
     host, port, secure: port === 465,
+    requireTLS: port === 587, // 微軟 Microsoft 365（smtp.office365.com:587）要求先升級成加密連線（STARTTLS）
     auth: user ? { user, pass } : undefined,
   });
   return transporter;
 };
 
-export const sendMail = async ({ to, subject, text, html }) => {
+// 收件人可以是字串、{ name, address } 或它們的陣列；轉成 'name <address>' 字串（記錄與日誌用）
+const fmt = (v) => (v == null ? [] : [].concat(v)).map((x) => (typeof x === 'string' ? x : x.name ? `${x.name} <${x.address}>` : x.address)).join('、');
+
+export const sendMail = async ({ to, cc, subject, text, html }) => {
   if (!config.smtp.host) {
-    sentMails.push({ to, subject, text, html, at: new Date() });
+    sentMails.push({ to, cc, subject, text, html, at: new Date() });
     if (sentMails.length > 50) sentMails.shift();
-    console.log(`[mailer] 未設定 SMTP，不實際寄信\n  收件者：${to}\n  主旨：${subject}\n${text.split('\n').map((l) => `  ${l}`).join('\n')}`);
+    console.log(`[mailer] 未設定 SMTP，不實際寄信\n  收件者：${fmt(to)}${cc && [].concat(cc).length ? `\n  副本：${fmt(cc)}` : ''}\n  主旨：${subject}\n${text.split('\n').map((l) => `  ${l}`).join('\n')}`);
     return { delivered: false };
   }
   const t = await getTransporter();
-  const info = await t.sendMail({ from: config.smtp.from, to, subject, text, html });
-  console.log(`[mailer] 已寄出給 ${to}，SMTP 回應：${info.response}`);
+  const info = await t.sendMail({ from: config.smtp.from, to, cc, subject, text, html });
+  console.log(`[mailer] 已寄出給 ${fmt(to)}${cc && [].concat(cc).length ? `（副本 ${[].concat(cc).length} 個）` : ''}，SMTP 回應：${info.response}`);
   return { delivered: true };
 };

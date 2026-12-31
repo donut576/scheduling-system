@@ -82,7 +82,7 @@ const toDto = (r) => ({
   readAt: r.readAt ?? undefined, payload: r.payload ? { ...r.payload, history: r.history } : undefined,
 });
 
-const myId = async (user) => (await query('SELECT id FROM users WHERE employee_no = $1', [user.no ?? ''])).rows[0]?.id;
+const myId = async (user) => user?.uid ?? null;
 
 // 站內通知只看自己的（員工、主任、副理都一樣）；channel 以外的「郵件通知紀錄」之後由寄信那一步提供
 export const listMyNotifications = async (user, rawQuery) => {
@@ -92,6 +92,12 @@ export const listMyNotifications = async (user, rawQuery) => {
   const values = [me];
   let where = `n.channel = 'IN_APP' AND n.recipient_user_id = $1::bigint`;
   if (rawQuery.type) { values.push(String(rawQuery.type)); where += ` AND n.type = $${values.length}`; }
+  // hidePastTasks=true（員工「近期任務異動」）：任務日期在今天（台灣時間）以前的不列，不論已讀未讀；
+  // 今天的任務照常顯示。條件放在後端，分頁才不會被過期的通知佔滿
+  if (rawQuery.hidePastTasks === 'true') {
+    where += ` AND NOT (n.type IN ('TASK_CREATED', 'TASK_UPDATED', 'TASK_CANCELED')
+      AND n.payload->>'date' < to_char(now() AT TIME ZONE 'Asia/Taipei', 'YYYY-MM-DD'))`;
+  }
   const total = (await query(`SELECT count(*)::int AS c FROM notifications n WHERE ${where}`, values)).rows[0].c;
   values.push(paging.limit, paging.offset);
   const r = await query(`${SELECT} WHERE ${where} ORDER BY n.created_at DESC, n.id DESC LIMIT $${values.length - 1} OFFSET $${values.length}`, values);

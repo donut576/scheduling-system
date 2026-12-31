@@ -22,6 +22,6 @@ test('證照第一項是「無」，任務類型與路線有固定選項', async
   const d = await buildDict(fakeQuery);
   assert.deepEqual(d.licenses[0], { label: '無', value: 'NONE' });
   assert.equal(d.licenses[1].value, 'PEST_CONTROL');
-  assert.equal(d.taskTypes.length, 3);
-  assert.equal(d.routes.length, 8);
+  assert.equal(d.taskTypes.length, 4);
+  assert.equal(d.routes.length, 11);
 });

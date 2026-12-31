@@ -5,7 +5,7 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { ok } from '../utils/response.js';
 import { listTasks, getTask } from '../services/tasks.js';
 import { createTask, updateTask } from '../services/taskWrite.js';
-import { validateTask, overrideWarning } from '../services/alertApi.js';
+import { validateTask } from '../services/alertApi.js';
 
 export const tasksRouter = Router();
 
@@ -22,10 +22,6 @@ tasksRouter.post('/tasks/validate', requireAuth, requirePermission('task:create'
 
 tasksRouter.post('/tasks/:id/validate', requireAuth, requirePermission('task:edit'),
   asyncHandler(async (req, res) => ok(res, await validateTask(req.user, req.params.id, req.body))));
-
-// 對已存在、目前有警示的任務補上特許備註（需要特許權限）
-tasksRouter.post('/tasks/:id/override-warning', requireAuth, requirePermission('task:override_alert'),
-  asyncHandler(async (req, res) => ok(res, await overrideWarning(req.user, req.params.id, req.body?.remark))));
 
 tasksRouter.get('/tasks/:id', requireAuth, READ_TASK,
   asyncHandler(async (req, res) => ok(res, await getTask(req.user, req.params.id))));

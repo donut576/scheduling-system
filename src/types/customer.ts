@@ -6,6 +6,13 @@
 import type { LicenseType } from './alert';
 import type { RecurrenceRule, TaskType } from './task';
 
+/** 備用窗口（一位）；phone 是「電話／手機」同一欄 */
+export interface BackupContact {
+  name: string;
+  phone: string;
+  email: string;
+}
+
 /** 客戶（服務場域）資料 */
 export interface Customer {
   id: string;
@@ -24,15 +31,31 @@ export interface Customer {
   longitude?: number;
   contactName: string;
   contactPhone: string;
+  /** 主要聯絡人手機（選填） */
+  contactMobile?: string;
   contactEmail?: string;
+  /** 備用窗口（只有一位，所以最多一筆） */
+  backups?: BackupContact[];
+  /** 通知信箱：寄通知信時當副本（Cc），只有信箱 */
+  notifyEmails?: string[];
+  /** 第一位備用窗口（舊欄位，相容用；新程式請用 backups） */
   backupName?: string;
   backupPhone?: string;
   backupEmail?: string;
   requiredLicenses: LicenseType[];
+  /** 證照限制（可複選：PROFESSIONAL、SAFETY_6HR、CUSTOM；空陣列＝無） */
+  licenseRestrictions?: string[];
   licenseRestrictionNote?: string;
   remarks?: string;
+  /** 地圖定位狀態（由後端提供） */
+  geocodeStatus?: GeocodeStatus;
+  /** 定位精度（Google 回傳的 location_type） */
+  geocodeAccuracy?: string;
+  /** 定位失敗原因（Google 回傳的錯誤代碼，例如 ZERO_RESULTS） */
+  geocodeError?: string;
 }
-
+/** 地圖定位狀態：PENDING 待定位／OK 已定位／LOW_ACCURACY 低精度／FAILED 失敗／MANUAL 手動座標 */
+export type GeocodeStatus = 'PENDING' | 'OK' | 'LOW_ACCURACY' | 'FAILED' | 'MANUAL';
 /** 客戶群組（可包含多個分店/場域） */
 export interface CustomerGroup {
   id: string;
@@ -54,6 +77,8 @@ export interface CustomerBranch {
   contactName: string;
   contactPhone: string;
   requiredLicenses: LicenseType[];
+  /** 證照限制（可複選：PROFESSIONAL、SAFETY_6HR、CUSTOM；空陣列＝無） */
+  licenseRestrictions?: string[];
   licenseRestrictionNote?: string;
 }
 
@@ -72,6 +97,8 @@ export interface PendingCustomer {
   isOvernight?: boolean;
   headcount: number;
   shift?: string;
+  regionId?: string;
+  regionName?: string;
   route?: string;
   contents?: string[];
   otherContentNote?: string;

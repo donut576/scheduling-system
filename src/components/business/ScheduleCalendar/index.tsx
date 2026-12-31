@@ -162,8 +162,13 @@ const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
     () =>
       dimension === 'overview'
         ? []
-        : toResourceInputs(scheduleData?.resources ?? [], dimension, user?.employeeNo),
-    [dimension, scheduleData?.resources, user?.employeeNo],
+        : toResourceInputs(
+            scheduleData?.resources ?? [],
+            dimension,
+            user?.id,
+            scheduleData?.events ?? [],
+          ),
+    [dimension, scheduleData?.events, scheduleData?.resources, user?.id],
   );
 
   // 員工維度中「自己」那一列的資源 id（排序用；FullCalendar 排序時只拿得到資源本身，所以用 id 比對最穩）
@@ -565,7 +570,6 @@ const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
       const flexTheme = isFlexible ? getFlexibleCardTheme(eventColor) : null;
       const isMonthGrid = effectiveView === 'dayGridMonth';
 
-      const isMakeup = scheduleEvent.isMakeup || scheduleEvent.extendedProps?.isMakeup;
       const isInternal =
         scheduleEvent.isInternalEvent ||
         scheduleEvent.extendedProps?.isInternalEvent ||
@@ -604,7 +608,6 @@ const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
                 : dayjs(scheduleEvent.start).format('HH:mm')}
             </span>
             <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {isMakeup ? '【補】' : ''}
               {scheduleEvent.groupName} · {scheduleEvent.branchName}
             </span>
           </div>
@@ -662,21 +665,6 @@ const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
-            {isMakeup && (
-              <span
-                style={{
-                  backgroundColor: '#fa8c16',
-                  color: '#ffffff',
-                  fontSize: 10,
-                  padding: '0 4px',
-                  borderRadius: 3,
-                  fontWeight: 700,
-                  minWidth: 0,
-                }}
-              >
-                補做
-              </span>
-            )}
             <span
               style={{
                 flex: 1,
@@ -789,20 +777,6 @@ const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
           }}
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
-            {isMakeup && (
-              <span
-                style={{
-                  backgroundColor: '#fa8c16',
-                  color: '#ffffff',
-                  fontSize: 10,
-                  padding: '0 4px',
-                  borderRadius: 3,
-                  fontWeight: 700,
-                }}
-              >
-                補做
-              </span>
-            )}
             <span
               style={{
                 flex: 1,
@@ -920,7 +894,6 @@ const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
                 {t('task.timeModeFlexibleBadge')}
               </span>
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {isMakeup ? '【補】' : ''}
                 {scheduleEvent.groupName} · {scheduleEvent.branchName}
               </span>
             </div>
@@ -1014,7 +987,8 @@ const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
           }}
         >
           <span style={{ display: 'none' }}>{arg.resource.title}</span>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, overflow: 'hidden' }}>
+          {/* 標籤放左邊，名字和轄區疊在右邊一欄，轄區會對齊在名字正下方 */}
+          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 6, overflow: 'hidden' }}>
             {dimension === 'employee' && areaShort && (
               <Tag
                 color={groupColor}
@@ -1030,34 +1004,39 @@ const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
                 {areaShort}
               </Tag>
             )}
-            <span
-              style={{
-                fontWeight: 700,
-                color: isSelf ? '#0958d9' : '#1f1f1f',
-                fontSize: '13px',
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-              }}
+            <div
+              style={{ display: 'flex', flexDirection: 'column', minWidth: 0, overflow: 'hidden' }}
             >
-              {mainTitle}
-            </span>
+              <span
+                style={{
+                  fontWeight: 700,
+                  color: isSelf ? '#0958d9' : '#1f1f1f',
+                  fontSize: '13px',
+                  lineHeight: '20px',
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {mainTitle}
+              </span>
+              {subTitle && (
+                <span
+                  style={{
+                    color: isSelf ? '#1677ff' : '#8c8c8c',
+                    fontSize: '12px',
+                    marginTop: '2px',
+                    whiteSpace: 'nowrap',
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    fontWeight: isSelf ? 500 : 400,
+                  }}
+                >
+                  {subTitle}
+                </span>
+              )}
+            </div>
           </div>
-          {subTitle && (
-            <span
-              style={{
-                color: isSelf ? '#1677ff' : '#8c8c8c',
-                fontSize: '12px',
-                marginTop: '2px',
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-                textOverflow: 'ellipsis',
-                fontWeight: isSelf ? 500 : 400,
-              }}
-            >
-              {subTitle}
-            </span>
-          )}
         </div>
       );
     },

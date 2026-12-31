@@ -10,8 +10,6 @@ export { employeeApi } from './employee';
 export type { EmployeeListParams, EmployeeFormData } from './employee';
 export { notificationApi } from './notification';
 export type { NotificationListParams, SendNotificationData } from './notification';
-export { approvalApi } from './approval';
-export type { ApprovalListParams } from './approval';
 export { pendingCustomerApi } from './pending-customer';
 export type {
   PendingCustomerListParams,

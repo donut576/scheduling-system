@@ -36,6 +36,7 @@ import { useTranslation } from 'react-i18next';
 import BaseTable, { type ColumnDef, type QueryResult } from '@/components/base/BaseTable';
 import TimeSelect from '@/components/business/TimeSelect';
 import EmployeeSelect from '@/components/business/EmployeeSelect';
+import TaskRegionSelect from '@/components/business/TaskRegionSelect';
 import RecurrenceEditor from '@/components/business/RecurrenceEditor';
 import {
   usePendingCustomerList,
@@ -298,7 +299,8 @@ interface PendingCustomerFormValues {
   startTime?: string;
   endTime?: string;
   headcount?: number;
-  shift: string;
+  shift?: string;
+  regionId?: string;
   route?: string;
   contents: string[];
   otherContentNote?: string;
@@ -315,7 +317,8 @@ interface ConvertFormValues {
   startTime: string;
   endTime: string;
   headcount: number;
-  shift: string;
+  shift?: string;
+  regionId?: string;
   route: string;
   contents: string[];
   otherContentNote?: string;
@@ -379,6 +382,7 @@ const PendingCustomerPage: FC = () => {
   // 監控表單內集團欄位變化，用於連動更新分店選項
   const selectedGroupId = Form.useWatch('groupId', form);
   const selectedBranchId = Form.useWatch('branchId', form);
+  const formRegionId: string | undefined = Form.useWatch('regionId', form);
   const formTaskType = Form.useWatch('taskType', form);
   const formDate = Form.useWatch('date', form);
   const formContents: string[] = Form.useWatch('contents', form) ?? [];
@@ -386,6 +390,7 @@ const PendingCustomerPage: FC = () => {
 
   const convertGroupId = Form.useWatch('groupId', convertForm);
   const convertBranchId = Form.useWatch('branchId', convertForm);
+  const convertRegionId: string | undefined = Form.useWatch('regionId', convertForm);
   const convertTaskType = Form.useWatch('taskType', convertForm);
   const convertDate = Form.useWatch('date', convertForm);
   const convertContents: string[] = Form.useWatch('contents', convertForm) ?? [];
@@ -399,10 +404,12 @@ const PendingCustomerPage: FC = () => {
     return normalizeRegion((user as unknown as { area?: string })?.area || user?.groupId);
   }, [isLeader, user]);
 
+  // 主任只列自己負責轄區的待排任務
   const effectiveFilters: PendingCustomerListParams = useMemo(
     () => ({
       ...filters,
       area: isLeader ? leaderArea : undefined,
+      ...(isLeader ? { ownRegionsOnly: true } : {}),
     }),
     [filters, isLeader, leaderArea],
   );
@@ -444,6 +451,22 @@ const PendingCustomerPage: FC = () => {
       .filter(isBranchInLeaderArea)
       .map((b) => ({ label: b.name, value: b.id }));
   }, [convertGroupId, customerGroups, isBranchInLeaderArea]);
+
+  // 目前選的分店（轄區選單依分店歸屬列出選項）
+  const selectedBranch = useMemo(
+    () =>
+      customerGroups
+        .find((g) => g.id === selectedGroupId)
+        ?.branches.find((b) => b.id === selectedBranchId),
+    [customerGroups, selectedGroupId, selectedBranchId],
+  );
+  const convertBranch = useMemo(
+    () =>
+      customerGroups
+        .find((g) => g.id === convertGroupId)
+        ?.branches.find((b) => b.id === convertBranchId),
+    [customerGroups, convertGroupId, convertBranchId],
+  );
 
   // 客戶要求證照
   const requiredLicenses = useMemo(() => {
@@ -547,7 +570,6 @@ const PendingCustomerPage: FC = () => {
       taskType: 'CONTRACT',
       shift: (shifts[0]?.value as string) || '早班',
       headcount: 1,
-      contents: ['P'],
     });
     setEnableRecurrence(true);
     setRecurrenceRule(DEFAULT_RECURRENCE_RULE);
@@ -567,8 +589,9 @@ const PendingCustomerPage: FC = () => {
         endTime: record.endTime || undefined,
         headcount: record.headcount || 1,
         shift: record.shift || (shifts[0]?.value as string) || '早班',
+        regionId: record.regionId,
         route: record.route || undefined,
-        contents: record.contents || ['P'],
+        contents: record.contents ?? [],
         otherContentNote: record.otherContentNote,
         assignees: record.assignees?.map((a) => a.employeeId) ?? [],
         remarks: record.remarks,
@@ -606,7 +629,8 @@ const PendingCustomerPage: FC = () => {
       startTime: values.startTime || undefined,
       endTime: values.endTime || undefined,
       headcount: values.headcount ?? 1,
-      shift: values.shift,
+      shift: isRealApi ? undefined : values.shift,
+      regionId: isRealApi ? values.regionId : undefined,
       route: values.route || undefined,
       contents: values.contents,
       otherContentNote: values.otherContentNote,
@@ -641,8 +665,9 @@ const PendingCustomerPage: FC = () => {
         endTime: record.endTime || '18:00',
         headcount: record.headcount || 1,
         shift: record.shift || (shifts[0]?.value as string) || '早班',
-        route: record.route || '第一路',
-        contents: record.contents || ['P'],
+        regionId: record.regionId,
+        route: record.route || undefined,
+        contents: record.contents ?? [],
         otherContentNote: record.otherContentNote,
         assignees: record.assignees?.map((a) => a.employeeId) ?? [],
         remarks: record.remarks,
@@ -677,7 +702,8 @@ const PendingCustomerPage: FC = () => {
       date: dateStr,
       startTime: values.startTime,
       endTime: values.endTime,
-      shift: values.shift,
+      shift: isRealApi ? undefined : values.shift,
+      regionId: isRealApi ? values.regionId : undefined,
       headcount: values.headcount,
       route: values.route,
       contents: values.contents,
@@ -997,7 +1023,7 @@ const PendingCustomerPage: FC = () => {
           open={modalOpen}
           onCancel={handleModalCancel}
           width={980}
-          destroyOnClose
+          destroyOnHidden
           footer={null}
         >
           <Form form={form} layout="vertical">
@@ -1150,20 +1176,30 @@ const PendingCustomerPage: FC = () => {
                 >
                   <Row gutter={12}>
                     <Col span={12}>
-                      <Form.Item
-                        name="shift"
-                        label={t('task.shift')}
-                        rules={[{ required: true, message: t('task.shiftRequired') }]}
-                      >
-                        <Select
-                          placeholder={t('task.shiftPlaceholder')}
-                          options={shifts}
-                          allowClear
-                          showSearch
-                          optionFilterProp="label"
-                          aria-label={t('task.shift')}
-                        />
-                      </Form.Item>
+                      {isRealApi ? (
+                        <Form.Item
+                          name="regionId"
+                          label={t('task.region')}
+                          rules={[{ required: true, message: t('task.regionRequired') }]}
+                        >
+                          <TaskRegionSelect branch={selectedBranch} />
+                        </Form.Item>
+                      ) : (
+                        <Form.Item
+                          name="shift"
+                          label={t('task.shift')}
+                          rules={[{ required: true, message: t('task.shiftRequired') }]}
+                        >
+                          <Select
+                            placeholder={t('task.shiftPlaceholder')}
+                            options={shifts}
+                            allowClear
+                            showSearch
+                            optionFilterProp="label"
+                            aria-label={t('task.shift')}
+                          />
+                        </Form.Item>
+                      )}
                     </Col>
                     <Col span={12}>
                       <Form.Item name="route" label={t('task.route')}>
@@ -1213,6 +1249,7 @@ const PendingCustomerPage: FC = () => {
                       onChange={(ids) => form.setFieldValue('assignees', ids)}
                       date={formDate?.format('YYYY-MM-DD')}
                       requiredLicenses={requiredLicenses}
+                      taskRegion={formRegionId}
                     />
                   </Form.Item>
                 </Card>
@@ -1262,7 +1299,7 @@ const PendingCustomerPage: FC = () => {
           open={convertModalOpen}
           onCancel={handleConvertCancel}
           width={980}
-          destroyOnClose
+          destroyOnHidden
           footer={null}
         >
           {convertingRecord && (
@@ -1414,16 +1451,26 @@ const PendingCustomerPage: FC = () => {
                 >
                   <Row gutter={12}>
                     <Col span={12}>
-                      <Form.Item name="shift" label={t('task.shift')}>
-                        <Select
-                          placeholder={t('task.shiftPlaceholder')}
-                          options={shifts}
-                          showSearch
-                          optionFilterProp="label"
-                          disabled
-                          aria-label={t('task.shift')}
-                        />
-                      </Form.Item>
+                      {isRealApi ? (
+                        <Form.Item
+                          name="regionId"
+                          label={t('task.region')}
+                          rules={[{ required: true, message: t('task.regionRequired') }]}
+                        >
+                          <TaskRegionSelect branch={convertBranch} />
+                        </Form.Item>
+                      ) : (
+                        <Form.Item name="shift" label={t('task.shift')}>
+                          <Select
+                            placeholder={t('task.shiftPlaceholder')}
+                            options={shifts}
+                            showSearch
+                            optionFilterProp="label"
+                            disabled
+                            aria-label={t('task.shift')}
+                          />
+                        </Form.Item>
+                      )}
                     </Col>
                     <Col span={12}>
                       <Form.Item
@@ -1443,8 +1490,16 @@ const PendingCustomerPage: FC = () => {
                     </Col>
                   </Row>
 
-                  <Form.Item name="contents" label="內容">
-                    <Checkbox.Group options={contents} disabled />
+                  {/* 待排客戶已有內容就照用（不能改）；沒有的話要在這裡勾選，任務至少要一項內容 */}
+                  <Form.Item
+                    name="contents"
+                    label="內容"
+                    rules={[{ required: true, message: t('task.contentRequired') }]}
+                  >
+                    <Checkbox.Group
+                      options={contents}
+                      disabled={Boolean(convertingRecord?.contents?.length)}
+                    />
                   </Form.Item>
 
                   {convertShowOtherNote && (
@@ -1482,6 +1537,7 @@ const PendingCustomerPage: FC = () => {
                       onChange={(ids) => convertForm.setFieldValue('assignees', ids)}
                       date={convertDate?.format('YYYY-MM-DD')}
                       requiredLicenses={convertRequiredLicenses}
+                      taskRegion={convertRegionId}
                     />
                   </Form.Item>
                 </Card>

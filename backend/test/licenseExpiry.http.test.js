@@ -24,8 +24,12 @@ test.after(async () => {
   await pool.end();
 });
 
+// STAFF01 所屬群組的每位主任都會收到，這裡只看其中一位（編號最小的），驗證同一位主任不會重複收到
+const leaderSql = `SELECT min(rl.user_id) FROM region_leaders rl JOIN users l ON l.id = rl.user_id AND l.is_active
+  JOIN users s ON s.region_id = rl.region_id WHERE s.employee_no = 'STAFF01'`;
 const notices = async () => (await pool.query(`SELECT n.id, n.is_read, n.payload FROM notifications n
-  WHERE n.type = 'LICENSE_EXPIRY' AND n.payload->>'employeeName' = 'Demo 員工' AND n.payload->>'license' = '專技'`)).rows;
+  WHERE n.type = 'LICENSE_EXPIRY' AND n.payload->>'employeeName' = 'Demo 員工' AND n.payload->>'license' = '專技'
+    AND n.recipient_user_id = (${leaderSql})`)).rows;
 
 test('只有管理員能手動執行', async (t) => {
   const server = createApp().listen(0);
@@ -43,7 +47,6 @@ test('到期前 20 天：負責主任收到一筆；跨過門檻重設未讀；�
   await setExpiry(20);
   await runLicenseExpiryCheck();
   let n = await notices();
-  if (n.length === 0) return; // STAFF01 的群組沒有設主任，略過
   assert.equal(n.length, 1);
   assert.equal(n[0].payload.daysLeft, 20);
   assert.equal(n[0].payload.bucket, 30);

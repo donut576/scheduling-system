@@ -6,10 +6,10 @@ import { sendMail } from './mailer.js';
 import { assertValidNewPassword, encodePassword } from './password.js';
 
 // 忘記密碼（寄信重設）：
-//   1. requestPasswordReset：輸入員工編號 → 寄一封含一次性連結的信
-//   2. getResetTokenInfo：開連結時先確認連結還有效，並顯示員工編號
+//   1. requestPasswordReset：輸入Email → 寄一封含一次性連結的信
+//   2. getResetTokenInfo：開連結時先確認連結還有效，並顯示Email
 //   3. resetPasswordWithToken：用連結設定新密碼
-// 安全原則：不論員工編號存不存在、有沒有信箱、是否停用，requestPasswordReset 都回一樣的結果（不透露帳號資訊）；
+// 安全原則：不論Email存不存在、是否停用，requestPasswordReset 都回一樣的結果（不透露帳號資訊）；
 // 資料庫只存 token 的雜湊；用過、過期、被新申請取代的連結都會失效。
 
 const hashToken = (token) => createHash('sha256').update(String(token)).digest('hex');
@@ -28,10 +28,10 @@ const buildMail = (user, link) => {
 
 export const requestPasswordReset = async (rawAccount) => {
   const account = String(rawAccount ?? '').trim();
-  if (!account) throw new AppError(422, ERROR_CODES.VALIDATION_ERROR, '請輸入員工編號');
+  if (!account) throw new AppError(422, ERROR_CODES.VALIDATION_ERROR, '請輸入 Email');
   try {
     const found = await pool.query(
-      `SELECT id, name, email FROM users WHERE employee_no = $1 AND is_active`, [account]);
+      `SELECT id, name, email FROM users WHERE lower(email) = lower($1) AND is_active`, [account]);
     const user = found.rows[0];
     if (!user || !user.email) return null; // 不存在、已停用或沒有信箱：靜默結束
 
@@ -60,7 +60,7 @@ export const requestPasswordReset = async (rawAccount) => {
 
 const findValidToken = async (q, token) => {
   const r = await q(
-    `SELECT t.id, t.user_id, u.employee_no
+    `SELECT t.id, t.user_id, u.email
      FROM password_reset_tokens t JOIN users u ON u.id = t.user_id
      WHERE t.token_hash = $1 AND t.used_at IS NULL AND t.expires_at > now() AND u.is_active`,
     [hashToken(token)]);
@@ -71,7 +71,7 @@ export const getResetTokenInfo = async (token) => {
   if (typeof token !== 'string' || !token) throw invalidLink();
   const row = await findValidToken((s, p) => pool.query(s, p), token);
   if (!row) throw invalidLink();
-  return { employeeNo: row.employee_no };
+  return { email: row.email };
 };
 
 export const resetPasswordWithToken = async (token, newPassword) => {
