@@ -38,8 +38,16 @@ export const geocodeCustomer = async (customerId, opts = {}) => {
   // 查詢期間地址如果又被改了，這次結果作廢（下一次修改會再排一次查詢）
   const sameAddress = 'address IS NOT DISTINCT FROM $2::text';
   if (!r.ok) {
+    // 已經有還在有效期內的 Google 座標時（地址改過會清掉座標，所以留著的座標一定是這個地址的），
+    // 這次重查失敗（網路、金鑰、用量等）就沿用原本的座標與狀態，只記下錯誤；
+    // 座標過期後排程會清掉，那時才會變成「定位失敗」。
     await query(
-      `UPDATE customers SET geocode_status = 'FAILED', geocode_error = $3, geocode_attempts = geocode_attempts + 1,
+      `UPDATE customers SET
+         geocode_status = CASE
+           WHEN geocode_source = 'GOOGLE' AND latitude IS NOT NULL AND longitude IS NOT NULL
+            AND geocode_expires_at > now() AND geocode_status IN ('OK', 'LOW_ACCURACY')
+           THEN geocode_status ELSE 'FAILED' END,
+         geocode_error = $3, geocode_attempts = geocode_attempts + 1,
          geocode_last_attempt_at = now() WHERE id = $1::bigint AND ${sameAddress}`,
       [customerId, c.address, r.error]);
     if (r.error === 'REQUEST_DENIED') console.error('[geocode] Google 拒絕請求（REQUEST_DENIED）：請檢查後端金鑰是否啟用 Geocoding API、帳單與 IP 限制');

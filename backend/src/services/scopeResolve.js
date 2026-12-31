@@ -3,16 +3,17 @@
 // 規則（PE 確認）：
 //   管理員：全部。
 //   副理：自己管的大區底下所有群組；也可以看（並代排班）互看大區的群組。
-//   主任：自己負責的群組所在的大區，同大區的其他主任可以互相編輯班表（大區 leaderScope 設為 GROUP 時收緊成只有自己的群組）；
-//         也可以看（並代排班）互看大區（例如北區↔桃竹區）。
-//   其他職位（一般員工等）：只能改自己所屬的群組；但可以「看」互看大區的客戶、班表總覽（不能代排班、不能改對方主檔）。
+//   主任：可以「看」自己負責的群組所在的大區（大區 leaderScope 設為 GROUP 時收緊成只有自己的群組）與互看大區（例如北區↔桃竹區）；
+//         但排班、任務、客戶與員工資料只能新增、修改自己負責的群組。
+// //   其他職位（一般員工等）：只能改自己所屬的群組；但可以「看」互看大區的客戶、班表總覽（不能代排班、不能改對方主檔）。
 //
 // 回傳：
 //   { all: true }
 //   或 { regionNames, dataRegionNames }
-//     regionNames      — 可以「看」的群組，也是任務與班表可以排的群組（含互看大區：代排班）
-//     dataRegionNames  — 可以修改員工、客戶「主檔資料」的群組（不含互看大區：互看只能看班表、代排班，不能改對方的主檔）
-//
+//     regionNames      — 可以「看」的群組（含互看大區）
+//     writeRegionNames — 任務與班表可以新增、修改的群組（副理含互看大區：代排班；主任只有自己負責的群組）
+//     dataRegionNames  — 可以修改員工、客戶「主檔資料」的群組（不含互看大區；主任只有自己負責的群組）
+// //
 // 輸入：
 //   role              登入者角色（ADMIN / MANAGER / LEADER / 其他）
 //   ownRegionIds      登入者所屬或負責的群組 id
@@ -31,8 +32,10 @@ export const resolveScope = ({ role, ownRegionIds = [], managedZoneIds = [], zon
   if (role === 'MANAGER') {
     const mine = new Set(managedZoneIds.map(id).filter((z) => zoneById.has(z)));
     const peers = new Set([...mine].flatMap((z) => zoneById.get(z).peerZoneIds.map(id)).filter((z) => zoneById.has(z)));
+    const viewNames = namesOf(inZones(new Set([...mine, ...peers])));
     return {
-      regionNames: namesOf(inZones(new Set([...mine, ...peers]))),
+      regionNames: viewNames,
+      writeRegionNames: viewNames,
       dataRegionNames: namesOf(inZones(mine)),
     };
   }
@@ -46,16 +49,21 @@ export const resolveScope = ({ role, ownRegionIds = [], managedZoneIds = [], zon
       ownZoneIds.flatMap((z) => zoneById.get(z)?.peerZoneIds.map(id) ?? []).filter((z) => zoneById.has(z)),
     );
     const viewNames = namesOf((r) => own.has(id(r.id)) || peers.has(id(r.zoneId)));
-    return { regionNames: viewNames, dataRegionNames: names };
+        return { regionNames: viewNames, writeRegionNames: names, dataRegionNames: names };
   }
 
-  // 主任：每個自己的群組所在的大區各自決定範圍
+  // 主任：每個自己的群組所在的大區各自決定「看」的範圍；新增、修改一律只有自己負責的群組
   const ownZoneIds = [...new Set(ownRegions.map((r) => id(r.zoneId)))];
   const wholeZones = new Set(ownZoneIds.filter((z) => (zoneById.get(z)?.leaderScope ?? 'ZONE') === 'ZONE'));
-  const inScope = (r) => wholeZones.has(id(r.zoneId)) || own.has(id(r.id));
+  const inView = (r) => wholeZones.has(id(r.zoneId)) || own.has(id(r.id));
   const peers = new Set(ownZoneIds.flatMap((z) => zoneById.get(z)?.peerZoneIds.map(id) ?? []).filter((z) => zoneById.has(z)));
+  const ownNames = namesOf((r) => own.has(id(r.id)));
   return {
-    regionNames: namesOf((r) => inScope(r) || peers.has(id(r.zoneId))),
-    dataRegionNames: namesOf(inScope),
+    regionNames: namesOf((r) => inView(r) || peers.has(id(r.zoneId))),
+    writeRegionNames: ownNames,
+    // 早班、晚班群組常涵蓋同樣的行政區（例：北早涵蓋北一晚、北二晚的地區），光看客戶地址分不出來，
+    // 所以任務另外依「任務所屬的群組」檢查（taskWrite.js requireTaskGroup）
+    writeGroupIds: ownRegions.map((r) => id(r.id)).sort(),
+    dataRegionNames: ownNames,
   };
 };

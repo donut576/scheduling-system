@@ -24,7 +24,7 @@ export interface LoginResponse {
 export interface UserProfile {
   id: string;
   name: string;
-  employeeNo: string;
+  employeeNo: string | null;
   role: RoleType;
   permissions: string[];
   groupId?: string;

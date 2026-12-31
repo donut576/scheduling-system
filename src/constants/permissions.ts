@@ -11,14 +11,12 @@ export const PERMISSIONS = {
   TASK_VIEW: 'task:view',
   TASK_CREATE: 'task:create',
   TASK_EDIT: 'task:edit',
-  TASK_DELETE: 'task:delete',
   TASK_EXPORT: 'task:export',
   TASK_OVERRIDE_ALERT: 'task:override_alert',
 
   // Schedule
   SCHEDULE_VIEW: 'schedule:view',
   SCHEDULE_EDIT: 'schedule:edit',
-  SCHEDULE_APPROVE: 'schedule:approve',
 
   // Customer
   CUSTOMER_VIEW: 'customer:view',
@@ -32,6 +30,7 @@ export const PERMISSIONS = {
   EMPLOYEE_EDIT: 'employee:edit',
   EMPLOYEE_DELETE: 'employee:delete',
   EMPLOYEE_DESIGNATE_LEAVE: 'employee:designate_leave',
+  EMPLOYEE_RESET_PASSWORD: 'employee:reset_password',
 
   // Notification
   NOTIFICATION_VIEW: 'notification:view',
@@ -62,12 +61,13 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
   // 1. 行政 (ADMIN)：業務與人員管理全部權限，但不含 SYSTEM_AUDIT —— 稽核紀錄只有 SYSADMIN 看得到
   ADMIN: Object.values(PERMISSIONS).filter((code) => code !== PERMISSIONS.SYSTEM_AUDIT),
 
-  // 1b. System Admin (SYSADMIN)：系統維運專用角色，只管稽核紀錄與系統設定，不碰任務/客戶/員工業務資料
-  SYSADMIN: [PERMISSIONS.SYSTEM_AUDIT, PERMISSIONS.SYSTEM_SETTINGS],
+  // 1b. System Admin (SYSADMIN)：系統維運，擁有全部權限（行政的權限＋稽核紀錄）
+  SYSADMIN: Object.values(PERMISSIONS),
 
   // 1c. 其他員工 (OTHER_STAFF)：所有頁面唯讀＋匯出，不能新增/編輯/刪除/核准；map:view 比照 STAFF 的暫時限制先不給
   OTHER_STAFF: [
     PERMISSIONS.TASK_VIEW,
+    PERMISSIONS.TASK_EXPORT,
     PERMISSIONS.SCHEDULE_VIEW,
     PERMISSIONS.CUSTOMER_VIEW,
     PERMISSIONS.EMPLOYEE_VIEW,
@@ -79,7 +79,7 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
   // 2. 經理 / 審批主管 (MANAGER)：審批核准、特許審核、全區調度監控、客戶維護、通知範本管理
   MANAGER: [
     PERMISSIONS.SCHEDULE_VIEW,
-    PERMISSIONS.SCHEDULE_APPROVE,
+    PERMISSIONS.SCHEDULE_EDIT,
     PERMISSIONS.TASK_VIEW,
     PERMISSIONS.TASK_CREATE,
     PERMISSIONS.TASK_EDIT,
@@ -116,7 +116,6 @@ export const ROLE_PERMISSIONS: Record<string, string[]> = {
     PERMISSIONS.CUSTOMER_VIEW,
     PERMISSIONS.CUSTOMER_CREATE,
     PERMISSIONS.CUSTOMER_EDIT,
-    PERMISSIONS.CUSTOMER_DELETE,
     PERMISSIONS.PENDING_CUSTOMER_VIEW,
     PERMISSIONS.PENDING_CUSTOMER_CREATE,
     PERMISSIONS.PENDING_CUSTOMER_CONVERT,

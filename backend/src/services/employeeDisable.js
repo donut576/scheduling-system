@@ -17,7 +17,7 @@ export const disableEmployee = async (user, rawId) => {
     if (found.rows.length === 0) throw new AppError(404, ERROR_CODES.EMPLOYEE_NOT_FOUND, '找不到此員工');
     const target = found.rows[0];
 
-    if (user.no && user.no === target.employee_no) throw blocked('不能停用自己的帳號');
+    if (user.uid && String(user.uid) === String(target.id)) throw blocked('不能停用自己的帳號');
 
     const open = await q(`SELECT count(*)::int AS n FROM task_assignees ta JOIN tasks t ON t.id = ta.task_id
       WHERE ta.user_id = $1::bigint AND t.status <> 'CANCELLED' AND (t.task_date IS NULL OR t.task_date >= current_date)`, [targetId]);

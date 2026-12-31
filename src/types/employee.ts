@@ -28,7 +28,7 @@ export interface Employee {
   name: string;
   phone: string;
   email?: string;
-  employeeNo: string;
+  employeeNo: string | null;
   position: PositionType;
   groupId: string; // 主要組別（第一個）
   groupName: string;

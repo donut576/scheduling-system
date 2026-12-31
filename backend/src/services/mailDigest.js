@@ -327,8 +327,7 @@ export const listMailLog = async (user, rawQuery) => {
   const values = [MAIL_LOG_DAYS];
   let where = `o.status IN ('SENT', 'FAILED') AND o.created_at >= now() - ($1 || ' days')::interval`;
   if (user.role === 'LEADER') {
-    const me = (await query('SELECT id FROM users WHERE employee_no = $1', [user.no ?? ''])).rows[0]?.id;
-    values.push(me ?? 0);
+    values.push(user.uid ?? 0);
     where += ` AND (o.leader_id = $${values.length}::bigint
       OR o.region_id IN (SELECT region_id FROM region_leaders WHERE user_id = $${values.length}::bigint))`;
   }
@@ -354,7 +353,7 @@ export const listMailLog = async (user, rawQuery) => {
 
 const HM = /^([01]\d|2[0-3]):[0-5]\d$/;
 export const getMySettings = async (user) => {
-  const me = (await query('SELECT id FROM users WHERE employee_no = $1', [user.no ?? ''])).rows[0]?.id;
+  const me = user.uid ?? null;
   const r = me ? (await query(`SELECT to_char(send_time, 'HH24:MI') AS "sendTime", is_enabled AS "autoNotifyEnabled" FROM notification_schedules WHERE user_id = $1::bigint`, [me])).rows[0] : null;
   const def = (await query(`SELECT value FROM system_settings WHERE key = 'notify_default_time'`)).rows[0]?.value ?? DEFAULT_SEND_TIME;
   return r ?? { sendTime: def, autoNotifyEnabled: true };
@@ -364,7 +363,7 @@ export const saveMySettings = async (user, body) => {
   if (typeof sendTime !== 'string' || !HM.test(sendTime) || typeof autoNotifyEnabled !== 'boolean') {
     throw new AppError(422, ERROR_CODES.VALIDATION_ERROR, '資料驗證失敗：sendTime 須為 HH:mm、autoNotifyEnabled 須為布林值');
   }
-  const me = (await query('SELECT id FROM users WHERE employee_no = $1', [user.no ?? ''])).rows[0]?.id;
+  const me = user.uid ?? null;
   await query(`INSERT INTO notification_schedules (user_id, send_time, is_enabled) VALUES ($1::bigint, $2::time, $3)
     ON CONFLICT (user_id) DO UPDATE SET send_time = EXCLUDED.send_time, is_enabled = EXCLUDED.is_enabled, updated_at = now()`, [me, sendTime, autoNotifyEnabled]);
   return { sendTime, autoNotifyEnabled };

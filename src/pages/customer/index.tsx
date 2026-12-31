@@ -271,12 +271,18 @@ const CustomerPage: FC = () => {
   });
   // 員工（現場人員）看客戶總覽：不顯示信箱，卡片固定高度
   const isStaff = useUserStore((state) => state.user?.role === 'STAFF');
+  // 主任的客戶頁只列自己負責群組的客戶（同大區、互看大區的客戶在班表總覽看）
+  const isLeader = useUserStore((state) => state.user?.role === 'LEADER');
   const hasCustomerCreate = usePermissionStore((state) => state.hasPermission('customer:create'));
   const hasCustomerEdit = usePermissionStore((state) => state.hasPermission('customer:edit'));
   const hasCustomerDelete = usePermissionStore((state) => state.hasPermission('customer:delete'));
 
-  // 取得全量客戶資料，供 AutoComplete 動態產生集團與分店模糊搜尋下拉選單
-  const allCustomerQuery = useCustomerList({ page: 1, pageSize: 1000 });
+  // 換成
+  const allCustomerQuery = useCustomerList({
+    page: 1,
+    pageSize: 1000,
+    ...(isLeader ? { ownRegionsOnly: true } : {}),
+  });
 
   const customerSearchOptions = useMemo(() => {
     const list = allCustomerQuery.data?.list ?? [];
@@ -336,7 +342,10 @@ const CustomerPage: FC = () => {
   // Wraps useCustomerList with page-local filters, satisfying BaseTable's
   // queryHook signature `() => QueryResult<PaginatedResponse<T>>`.
   function useCustomerListQuery(): QueryResult<PaginatedResponse<Customer>> {
-    return useCustomerList(filters) as QueryResult<PaginatedResponse<Customer>>;
+    return useCustomerList({
+      ...filters,
+      ...(isLeader ? { ownRegionsOnly: true } : {}),
+    }) as QueryResult<PaginatedResponse<Customer>>;
   }
 
   // 依關鍵字搜尋，重設回第一頁

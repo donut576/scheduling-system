@@ -1214,7 +1214,11 @@ const SchedulePage: FC = () => {
               )}
             </div>
           )}
-          {hasScheduleEdit && (
+          {/* 主任看別群組的任務：後端標成 editable: false，只能查看，不顯示移除、移回待排、編輯、刪除 */}
+          {hasScheduleEdit && event.editable === false && (
+            <div style={{ marginTop: 12, fontSize: 12, opacity: 0.85 }}>只供查看</div>
+          )}
+          {hasScheduleEdit && event.editable !== false && (
             <Space
               className="schedule-event-detail-actions"
               style={{ marginTop: 12, width: '100%', justifyContent: 'flex-end', flexWrap: 'wrap' }}

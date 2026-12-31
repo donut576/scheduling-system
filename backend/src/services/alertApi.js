@@ -1,7 +1,7 @@
 import { withTransaction } from '../db.js';
 import { validate, parseId } from '../utils/validate.js';
 import { AppError, ERROR_CODES } from '../utils/response.js';
-import { getScope, customerScopeCondition } from './scope.js';
+import { getWriteScope, customerScopeCondition, OUT_OF_WRITE_SCOPE } from './scope.js';
 import { runAlerts } from './alerts.js';
 import { BODY_SCHEMA, fail, requireCustomer, assigneeIds } from './taskWrite.js';
 const notFound = () => new AppError(404, ERROR_CODES.TASK_NOT_FOUND, '找不到此任務');
@@ -14,7 +14,12 @@ const loadTaskState = async (q, scope, taskId, lock) => {
       t.time_mode, to_char(t.start_time, 'HH24:MI') AS start_time, to_char(t.end_time, 'HH24:MI') AS end_time, t.headcount
     FROM tasks t JOIN customers c ON c.id = t.customer_id
     WHERE t.id = $1::bigint ${cond ? `AND ${cond}` : ''} ${lock ? 'FOR UPDATE OF t' : ''}`, values);
-  if (found.rows.length === 0) throw notFound();
+  if (found.rows.length === 0) {
+    if (scope.isWriteScope && (await q('SELECT 1 FROM tasks WHERE id = $1::bigint', [taskId])).rows.length) {
+      throw new AppError(403, ERROR_CODES.FORBIDDEN, OUT_OF_WRITE_SCOPE);
+    }
+    throw notFound();
+  }
   const row = found.rows[0];
   const a = await q('SELECT user_id::text AS id FROM task_assignees WHERE task_id = $1::bigint', [taskId]);
   return {
@@ -36,7 +41,7 @@ export const validateTask = async (user, id, raw) => {
   const taskId = id === null ? null : parseId(id);
   const b = validate(raw, BODY_SCHEMA);
   const cleared = (k) => raw && (raw[k] === '' || raw[k] === null);
-  const scope = await getScope(user);
+  const scope = await getWriteScope(user);
 
   return withTransaction(async (q) => {
     const old = taskId ? await loadTaskState(q, scope, taskId, false) : null;

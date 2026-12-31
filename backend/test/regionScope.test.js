@@ -142,14 +142,16 @@ test('影響預覽：統計新增、移除、覆蓋的行政區與客戶（不�
 });
 
 test('看與改的範圍：北區主任可看並代排班桃竹區，主檔只能改北區；副理依管理的大區', async () => {
-  const north = await getScope({ role: 'LEADER', no: 'LDR01' });
-  const northData = await getDataScope({ role: 'LEADER', no: 'LDR01' });
+  // 儀表板任務列「我自己」用 users.id（uid）判斷，見 middleware/auth.js
+  const ldr = (await query(`SELECT id::text AS id FROM users WHERE employee_no = 'LDR01'`)).rows[0].id;
+  const north = await getScope({ role: 'LEADER', uid: ldr });
+  const northData = await getDataScope({ role: 'LEADER', uid: ldr });
   assert.ok(north.regionNames.includes('北早') && north.regionNames.includes('桃竹晚'));
   assert.ok(!north.regionNames.includes('中區早') && !north.regionNames.includes('嘉義'));
   assert.ok(northData.regionNames.includes('北早') && !northData.regionNames.includes('桃竹晚'));
   assert.deepEqual(await getScope(admin), { all: true });
   // 副理：dev-sample 讓副理管全部大區，所以看得到全部有效群組；測試大區的群組也在其中
-  const mgr = await getScope({ role: 'MANAGER', no: (await query('SELECT employee_no FROM users WHERE id = $1::bigint', [manager])).rows[0].employee_no });
+   const mgr = await getScope({ role: 'MANAGER', uid: String(manager) });
   assert.ok(mgr.regionNames.includes('測試群組1'));
 });
 

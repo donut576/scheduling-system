@@ -2,7 +2,7 @@ import { withTransaction } from '../db.js';
 import { validate } from '../utils/validate.js';
 import { AppError, ERROR_CODES } from '../utils/response.js';
 import { hasPermission } from '../middleware/permission.js';
-import { getScope } from './scope.js';
+import { getWriteScope } from './scope.js';
 import { createTaskTx, updateTaskTx } from './taskWrite.js';
 
 export const MAX_CHANGES = 200;
@@ -55,7 +55,7 @@ export const applyScheduleChanges = async (user, body) => {
       throw new AppError(403, ERROR_CODES.INSUFFICIENT_PERMISSIONS, `權限不足：第 ${i + 1} 筆變更（${c.type}）沒有對應權限`);
     }
   }
-  const scope = await getScope(user);
+  const scope = await getWriteScope(user);
   return withTransaction(async (q) => {
     const touched = [];
     for (const [i, c] of changes.entries()) {

@@ -14,7 +14,7 @@ interface FormValues {
 }
 
 /**
- * 忘記密碼視窗：輸入員工編號，系統寄一封含一次性連結的信到員工信箱。
+ * 忘記密碼視窗：輸入Email，系統寄一封含一次性連結的信到員工信箱。
  * 不論員工編號是否存在，後端都回一樣的結果，所以這裡也只顯示同一句話，不透露帳號資訊。
  */
 const ForgotPasswordModal: FC<Props> = ({ open, onClose }) => {
@@ -59,8 +59,8 @@ const ForgotPasswordModal: FC<Props> = ({ open, onClose }) => {
           <Alert
             type="success"
             showIcon
-            message="若此員工編號存在，重設信已寄出"
-            description="請到公司信箱收信，連結 30 分鐘內有效。沒收到的話，請檢查垃圾郵件匣，或稍後再申請一次。"
+            message="若此 Email 存在，重設信已寄出"
+            description="請到你的 Email 收信，連結 30 分鐘內有效。沒收到的話，請檢查垃圾郵件匣，或稍後再申請一次。"
             style={{ marginBottom: 16 }}
           />
           <Button type="primary" block onClick={handleClose}>
@@ -70,14 +70,18 @@ const ForgotPasswordModal: FC<Props> = ({ open, onClose }) => {
       ) : (
         <Form<FormValues> form={form} layout="vertical" onFinish={handleSubmit} autoComplete="off">
           <p style={{ color: '#595959', marginTop: 0 }}>
-            輸入員工編號，我們會寄一封重設密碼的信到你的公司信箱。
+            請輸入您的登入電子信箱，系統將發送密碼重設連結至您的信箱。
           </p>
           <Form.Item
             name="account"
-            label="員工編號"
-            rules={[{ required: true, whitespace: true, message: '請輸入員工編號' }]}
+            label="Email"
+            rules={[{ required: true, whitespace: true, message: '請輸入 Email' }]}
           >
-            <Input prefix={<UserOutlined />} placeholder="例如：T001" />
+            <Input
+              prefix={<UserOutlined />}
+              placeholder="例如：name@ecolab.com"
+              autoComplete="username"
+            />
           </Form.Item>
           <Button type="primary" htmlType="submit" loading={submitting} block>
             寄送重設信

@@ -404,10 +404,12 @@ const PendingCustomerPage: FC = () => {
     return normalizeRegion((user as unknown as { area?: string })?.area || user?.groupId);
   }, [isLeader, user]);
 
+  // 主任只列自己負責轄區的待排任務
   const effectiveFilters: PendingCustomerListParams = useMemo(
     () => ({
       ...filters,
       area: isLeader ? leaderArea : undefined,
+      ...(isLeader ? { ownRegionsOnly: true } : {}),
     }),
     [filters, isLeader, leaderArea],
   );

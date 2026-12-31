@@ -34,6 +34,7 @@ import { useTaskList, useCreateTask, useUpdateTask } from '@/queries/useTaskQuer
 import { useCustomerGroups } from '@/queries/useCustomerQueries';
 import { useTaskStore } from '@/stores/useTaskStore';
 import { useUserStore } from '@/stores/useUserStore';
+import { usePermissionStore } from '@/stores/usePermissionStore';
 import { isAddressInRegion, normalizeRegion } from '@/utils/regionMapping';
 import { isRealApi } from '@/utils/dataSource';
 import { TASK_STATUS_MAP, formatTaskContents } from '@/constants/taskStatus';
@@ -544,6 +545,12 @@ function TaskPage() {
   const user = useUserStore((state) => state.user);
   const isLeader = user?.role === 'LEADER';
 
+  // 沒有權限的角色（例如其他員工）不顯示新增、匯出、編輯／取消；點列表也不會打開編輯視窗
+  const hasPermission = usePermissionStore((state) => state.hasPermission);
+  const canCreate = hasPermission('task:create');
+  const canEdit = hasPermission('task:edit');
+  const canExport = hasPermission('task:export');
+
   const leaderArea = useMemo(() => {
     if (!isLeader) return undefined;
     if (isRealApi) return undefined; // 真後端：範圍由後端決定
@@ -551,10 +558,12 @@ function TaskPage() {
   }, [isLeader, user]);
 
   const { filters, setFilters, resetFilters } = useTaskStore();
+  // 主任只列出自己負責轄區的任務（同大區、互看大區的任務在班表總覽看）；匯出也一樣
   const effectiveTaskFilters = useMemo(
     () => ({
       ...filters,
       area: isLeader ? leaderArea : undefined,
+      ...(isLeader ? { ownRegionsOnly: true } : {}),
     }),
     [filters, isLeader, leaderArea],
   );
@@ -643,7 +652,7 @@ function TaskPage() {
     try {
       setIsExporting(true);
       // 根據當前篩選狀態（狀態、集團、分店、日期區間等）取得符合條件之完整資料
-      const response = await taskApi.list({ ...filters, page: 1, pageSize: 10000 });
+      const response = await taskApi.list({ ...effectiveTaskFilters, page: 1, pageSize: 10000 });
       const tasksToExport = response.data.data.list ?? [];
 
       const filterSummary: string[] = [];
@@ -670,7 +679,7 @@ function TaskPage() {
     } finally {
       setIsExporting(false);
     }
-  }, [filters, t, taskListQuery.data?.list]);
+  }, [effectiveTaskFilters, filters, t, taskListQuery.data?.list]);
 
   // 關閉新增/編輯任務 Modal
   const handleModalClose = useCallback(() => {
@@ -818,10 +827,11 @@ function TaskPage() {
 
     return [
       ...baseColumns(statusTitle, groupTitle, branchTitle, dateTitle, t),
-      buildActionColumn(handleRowClick, handleDeleteTask, t, token),
+      ...(canEdit ? [buildActionColumn(handleRowClick, handleDeleteTask, t, token)] : []),
     ];
   }, [
     branchOptions,
+    canEdit,
     filters.branchId,
     filters.endDate,
     filters.groupId,
@@ -879,24 +889,28 @@ function TaskPage() {
           )}
         </div>
         <Space>
-          <Button type="primary" icon={<PlusOutlined />} onClick={handleCreateClick}>
-            {t('task.create')}
-          </Button>
-          <Button
-            icon={<DownloadOutlined />}
-            onClick={handleExportTasks}
-            loading={isExporting}
-            disabled={!taskListQuery.data?.total}
-          >
-            {t('task.export')}
-          </Button>
+          {canCreate && (
+            <Button type="primary" icon={<PlusOutlined />} onClick={handleCreateClick}>
+              {t('task.create')}
+            </Button>
+          )}
+          {canExport && (
+            <Button
+              icon={<DownloadOutlined />}
+              onClick={handleExportTasks}
+              loading={isExporting}
+              disabled={!taskListQuery.data?.total}
+            >
+              {t('task.export')}
+            </Button>
+          )}
         </Space>
       </div>
       <div className="task-table-center">
         <BaseTable<Task>
           columns={tableColumns}
           queryHook={useCurrentTaskListQuery}
-          onRowClick={handleRowClick}
+          onRowClick={canEdit ? handleRowClick : undefined}
           scroll={{ x: 1350 }}
           cardRender={(record) => renderTaskCard(record, t)}
           rowKey="id"

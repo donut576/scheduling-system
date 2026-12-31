@@ -16,7 +16,7 @@ const licenses = Object.fromEntries((await query('SELECT code, license_name FROM
 const problems = []; const seenNo = new Set(); const seenMail = new Set(); let ok = 0;
 const leaderOf = new Map(); // 組別 → 主任人數（匯入後每個組別至少要有一位）
 for (const r of rows) {
-  const tag = `第 ${r.row} 列 ${r.name}（${r.employeeNo}）`;
+  const tag = `第 ${r.row} 列 ${r.name}（${r.employeeNo || r.email}）`;
   try {
     const position = positions[r.position];
     if (!position) throw new Error(`職位「${r.position}」不在系統內`);
@@ -34,10 +34,14 @@ for (const r of rows) {
     }
     if (position === 'MANAGER') body.zoneIds = [...new Set(rs.map((x) => String(x.zone_id)))]; // 副理管大區：由所填組別推出
     validateBody(body, { partial: false });
-    if (seenNo.has(r.employeeNo)) throw new Error('檔案內員工編號重複');
-    if (seenMail.has(r.email.toLowerCase())) throw new Error('檔案內信箱重複');
-    seenNo.add(r.employeeNo); seenMail.add(r.email.toLowerCase());
-    const dup = await query('SELECT 1 FROM users WHERE employee_no = $1 OR lower(email) = $2', [r.employeeNo, r.email.toLowerCase()]);
+    // 信箱是登入帳號，必填且不可重複；員工編號非必填，有填才檢查重複
+    const mail = String(r.email ?? '').trim().toLowerCase();
+    const no = String(r.employeeNo ?? '').trim() || null;
+    if (no && seenNo.has(no)) throw new Error('檔案內員工編號重複');
+    if (seenMail.has(mail)) throw new Error('檔案內信箱重複');
+    if (no) seenNo.add(no);
+    seenMail.add(mail);
+    const dup = await query('SELECT 1 FROM users WHERE ($1::text IS NOT NULL AND employee_no = $1) OR lower(email) = $2', [no, mail]);
     if (dup.rows.length) throw new Error('資料庫已有相同員工編號或信箱');
     if (commit) await createEmployee(admin, body);
     if (position === 'LEADER') rs.forEach((x) => leaderOf.set(x.name, (leaderOf.get(x.name) ?? 0) + 1));

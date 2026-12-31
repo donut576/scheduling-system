@@ -59,6 +59,9 @@ const regionOfTask = async (q, customerId, state) => {
   return pickRegion(cand.rows, { assigneeRegionIds: own, shift: state.shift });
 };
 
+// 任務所屬的群組 id：選過轄區就用它，沒選依客戶地址、班別、施作同仁推算（跟寄信歸屬同一套規則）。推算不出來回傳 null
+export const groupOfTask = async (q, state) => (state.regionId ?? await regionOfTask(q, state.branchId, state));
+
 export const diffFields = (before, after, isEmployee) => {
   const fields = TASK_FIELDS.filter((k) => !same(before[k], after[k]));
   if (isEmployee && !same(before.assignees, after.assignees)) fields.push('assignees');

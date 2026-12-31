@@ -162,8 +162,13 @@ const ScheduleCalendar: React.FC<ScheduleCalendarProps> = ({
     () =>
       dimension === 'overview'
         ? []
-        : toResourceInputs(scheduleData?.resources ?? [], dimension, user?.employeeNo),
-    [dimension, scheduleData?.resources, user?.employeeNo],
+        : toResourceInputs(
+            scheduleData?.resources ?? [],
+            dimension,
+            user?.id,
+            scheduleData?.events ?? [],
+          ),
+    [dimension, scheduleData?.events, scheduleData?.resources, user?.id],
   );
 
   // 員工維度中「自己」那一列的資源 id（排序用；FullCalendar 排序時只拿得到資源本身，所以用 id 比對最穩）

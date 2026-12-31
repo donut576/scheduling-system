@@ -5404,7 +5404,7 @@ export const handlers = [
       list = list.filter(
         (e) =>
           e.name.toLowerCase().includes(kw) ||
-          e.employeeNo.toLowerCase().includes(kw) ||
+          (e.employeeNo ?? '').toLowerCase().includes(kw) ||
           (e.phone && e.phone.includes(kw)),
       );
     }

@@ -31,6 +31,8 @@ export interface ScheduleEvent {
   isMakeup?: boolean;
   originalDate?: string;
   isInternalEvent?: boolean;
+  /** 後端判斷登入者能不能改這筆任務（主任只能改自己負責群組的任務）；false 時不能拖曳、不顯示編輯按鈕 */
+  editable?: boolean;
   backgroundColor?: string;
   borderColor?: string;
   extendedProps: {
@@ -81,9 +83,16 @@ export interface ScheduleData {
 export interface ScheduleResource {
   id: string;
   /** 員工維度：工號（用來辨識登入者自己） */
-  employeeNo?: string;
+  employeeNo?: string | null;
   title: string;
   groupColor?: string;
+  /** 主任：是不是自己負責群組的客戶／員工；其他角色後端不帶 */
+  isOwn?: boolean;
+  /**
+   * 主任：排序順位（數字越小越前面）。自己負責的群組 → 同大區其他群組 → 互看大區；
+   * 同一層內早班、午班、晚班，同班別依群組順序（北一晚在北二晚前面）。其他角色後端不帶
+   */
+  groupRank?: number;
   children?: ScheduleResource[];
 }
 

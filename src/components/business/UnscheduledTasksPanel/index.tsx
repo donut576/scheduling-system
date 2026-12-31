@@ -117,11 +117,12 @@ export const UnscheduledTasksPanel: React.FC<UnscheduledTasksPanelProps> = ({
   const { data: customerGroupsData } = useCustomerGroups();
   const customerGroups = useMemo(() => customerGroupsData ?? [], [customerGroupsData]);
 
-  // 查詢待排任務（組長模式下僅撈取所屬責任轄區）
+  // 查詢待排任務（主任只列自己負責轄區的任務）
   const { data: taskData, isLoading } = useTaskList({
     status: 'UNSCHEDULED',
     pageSize: 100,
     area: isLeader ? leaderArea : undefined,
+    ...(isLeader ? { ownRegionsOnly: true } : {}),
   });
 
   const rawTasks = useMemo(() => taskData?.list ?? [], [taskData?.list]);

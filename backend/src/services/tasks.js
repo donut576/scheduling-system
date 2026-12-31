@@ -54,13 +54,13 @@ export const buildTaskFilter = (filters, scope, { onlyScheduled = false, user = 
   }
   // 主任只看自己負責轄區的任務（地圖用：車次由該轄區主任安排，互看轄區的任務不顯示）。
   // 任務有轄區就比對任務的轄區；舊任務沒有轄區時，改用客戶地址所在的轄區判斷。其他角色不受影響。
-  if (filters.ownRegionsOnly === 'true' && user?.role === 'LEADER' && user.no) {
-    values.push(user.no);
-    const p = `$${values.length}`;
-    const own = `SELECT rl.region_id FROM region_leaders rl JOIN users ou ON ou.id = rl.user_id WHERE ou.employee_no = ${p}
-      UNION SELECT ur.region_id FROM user_regions ur JOIN users ou ON ou.id = ur.user_id WHERE ou.employee_no = ${p}
-      UNION SELECT ou.region_id FROM users ou WHERE ou.employee_no = ${p} AND ou.region_id IS NOT NULL`;
-    where.push(`(t.region_id IN (${own}) OR (t.region_id IS NULL AND EXISTS (
+  if (filters.ownRegionsOnly === 'true' && user?.role === 'LEADER' && user.uid) {
+    values.push(user.uid);
+    const p = `$${values.length}::bigint`;
+    const own = `SELECT rl.region_id FROM region_leaders rl WHERE rl.user_id = ${p}
+      UNION SELECT ur.region_id FROM user_regions ur WHERE ur.user_id = ${p}
+      UNION SELECT ou.region_id FROM users ou WHERE ou.id = ${p} AND ou.region_id IS NOT NULL`;
+      where.push(`(t.region_id IN (${own}) OR (t.region_id IS NULL AND EXISTS (
       SELECT 1 FROM region_areas ra WHERE ra.region_id IN (${own})
         AND ra.city = c.city AND (ra.district IS NULL OR ra.district = c.district))))`);
   }

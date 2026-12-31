@@ -23,13 +23,13 @@ const USER_SQL = `SELECT u.id::text AS id, u.name, u.employee_no, u.password, u.
     u.is_active, u.must_change_password, ro.code AS role_code
   FROM users u JOIN roles ro ON ro.id = u.role_id`;
 
-// 員工編號 + 密碼登入。帳號不存在與密碼錯誤用同一句訊息（不透露帳號是否存在）；
+// Email + 密碼登入。帳號不存在與密碼錯誤用同一句訊息，但不透露帳號是否存在；
 // 密碼正確但帳號已停用，才會告知停用（此時已證明是本人）。
 export const loginWithDb = async (account, password) => {
-  const found = await pool.query(`${USER_SQL} WHERE u.employee_no = $1`, [String(account).trim()]);
+  const found = await pool.query(`${USER_SQL} WHERE lower(u.email) = lower($1)`, [String(account).trim()]);
   const row = found.rows[0];
   if (!row || !verifyPassword(row, password)) {
-    throw new AppError(401, ERROR_CODES.INVALID_CREDENTIALS, '員工編號或密碼錯誤');
+    throw new AppError(401, ERROR_CODES.INVALID_CREDENTIALS, 'Email 或密碼錯誤');
   }
   if (!row.is_active) {
     throw new AppError(403, ERROR_CODES.FORBIDDEN, '此帳號已停用，請聯絡管理員');

@@ -189,6 +189,26 @@ test('證照期限：一般員工不能改自己的證照，副理可以', async
   assert.equal(byStaff.status, 403); // 不是本人
 });
 
+test('一般員工只能改自己的姓名、電話，信箱不會被改；副理不能改信箱', async (t) => {
+  const base = start(t);
+  const before = (await pool.query(`SELECT id::text AS id, name, phone, email FROM users WHERE employee_no = 'STAFF01'`)).rows[0];
+  t.after(() => pool.query('UPDATE users SET name = $2, phone = $3, email = $4 WHERE id = $1::bigint',
+    [before.id, before.name, before.phone, before.email]));
+  const staff = await login(base, 'staff', 'staff123');
+  const res = await call(base, 'PATCH', `/employees/${before.id}`, staff, { name: '改名測試', phone: '0911-000-111', email: 'changed@example.com' });
+  assert.equal(res.status, 200);
+  const now = (await pool.query('SELECT name, phone, email FROM users WHERE id = $1::bigint', [before.id])).rows[0];
+  assert.deepEqual(now, { name: '改名測試', phone: '0911-000-111', email: before.email });
+
+  const admin = await login(base, 'admin', 'admin123');
+  const manager = await login(base, 'manager', 'manager123');
+  const groupId = String((await pool.query('SELECT id FROM regions WHERE is_active ORDER BY id LIMIT 1')).rows[0].id);
+  const emp = (await (await call(base, 'POST', '/employees', admin, BODY('16', { groupId }))).json()).data;
+  assert.equal((await call(base, 'PATCH', `/employees/${emp.id}`, manager, { email: 'other16@example.com' })).status, 403);
+  assert.equal((await call(base, 'PATCH', `/employees/${emp.id}`, manager, { email: emp.email.toUpperCase(), phone: '0922-000-000' })).status, 200);
+  assert.equal((await call(base, 'PATCH', `/employees/${emp.id}`, admin, { email: 'other16@example.com' })).status, 200);
+});
+
 test('證照期限：只送 licenses（舊寫法）不會清掉已填的期限，新增的證照沒有日期', async (t) => {
   const base = start(t);
   const admin = await login(base, 'admin', 'admin123');

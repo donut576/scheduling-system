@@ -145,11 +145,7 @@ export const getRegionScope = async (q = query) => {
 
 const lockWrites = (q) => q('SELECT pg_advisory_xact_lock($1)', [LOCK_KEY]);
 
-const actorId = async (q, user) => {
-  if (!user?.no) return null;
-  const r = await q('SELECT id FROM users WHERE employee_no = $1', [user.no]);
-  return r.rows[0]?.id ?? null;
-};
+const actorId = async (q, user) => user?.uid ?? null;
 
 const logChange = (q, batch, by, e) =>
   q(`INSERT INTO region_change_log (batch_id, actor_id, action, region_id, region_name, zone_id, city, district, from_value, to_value)

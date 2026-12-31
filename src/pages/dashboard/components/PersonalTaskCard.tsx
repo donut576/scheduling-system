@@ -275,14 +275,19 @@ const PersonalTaskCard: React.FC<Props> = ({ variant }) => {
   );
   const { data } = useScheduleData(params);
 
+  // 主任的今日班表只列自己負責轄區的任務：後端把別群組的任務標成 editable: false（班表總覽也是用這個判斷）
+  const isLeader = user?.role === 'LEADER';
   const tasks = useMemo(
     () =>
-      buildPersonalTasks(data?.events ?? [], {
-        start: info.start,
-        end: info.end,
-        employeeId: isStaff ? user?.id : undefined,
-      }),
-    [data, info.start, info.end, isStaff, user?.id],
+      buildPersonalTasks(
+        (data?.events ?? []).filter((e) => !isLeader || e.editable !== false),
+        {
+          start: info.start,
+          end: info.end,
+          employeeId: isStaff ? user?.id : undefined,
+        },
+      ),
+    [data, info.start, info.end, isLeader, isStaff, user?.id],
   );
 
   const title = variant === 'personal' ? '個人任務' : '今日班表';

@@ -32,8 +32,9 @@ export const EMPLOYEE_SCHEMA = {
   licenses: { type: 'array', max: 20, of: { type: 'string', max: 30 } },
 };
 
-// 管理員、副理以外只能看到與修改自己轄區的員工；一般員工只能改自己的電話與信箱
-const SELF_FIELDS = ['phone', 'email'];
+// 管理員、副理以外只能看到與修改自己轄區的員工；一般員工只能改自己的姓名與電話
+// （信箱是登入帳號，只有行政可以改）
+const SELF_FIELDS = ['name', 'phone'];
 
 const LICENSE_ITEM_SCHEMA = {
   code: { type: 'string', required: true, max: 30 },
@@ -72,14 +73,16 @@ export const validateBody = (raw, { partial }) => {
   if (leaves) b.leaves = leaves;
   for (const k of ['name', 'phone', 'email', 'employeeNo']) if (typeof b[k] === 'string') b[k] = b[k].trim();
   if (b.email) b.email = b.email.toLowerCase();
+  // 員工編號非必填：空字串一律存成 NULL（多位員工都沒有編號時不會撞到唯一限制）
+  if ('employeeNo' in b) b.employeeNo = b.employeeNo || null;
   const errors = [];
   if (!partial) {
-    for (const [k, label] of [['name', '姓名'], ['phone', '電話'], ['email', '信箱'], ['employeeNo', '員工編號'], ['position', '職位']]) {
+    for (const [k, label] of [['name', '姓名'], ['phone', '電話'], ['email', '信箱'], ['position', '職位']]) {
       if (!b[k]) errors.push({ field: k, message: `${label}必填` });
     }
   } else {
-    // 更新時，有帶這些欄位就不可以是空的（信箱是必填欄位，不能被清空）
-    for (const k of ['name', 'phone', 'email', 'employeeNo']) {
+    // 更新時，有帶這些欄位就不可以是空的（信箱是登入帳號，不能被清空）
+    for (const k of ['name', 'phone', 'email']) {
       if (k in (raw || {}) && !b[k]) errors.push({ field: k, message: '不可為空' });
     }
   }
@@ -274,7 +277,7 @@ export const createEmployee = async (user, raw) => {
       const shiftId = b.shift ? await lookupId(q, 'shifts', 'name', b.shift, 'shift', '班別') : null;
       const r = await q(`INSERT INTO users (employee_no, name, phone, email, role_id, position_id, region_id, shift_id)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-      [b.employeeNo, b.name, b.phone, b.email, roleId, positionId, regionIds?.[0] ?? null, shiftId]);
+      [b.employeeNo ?? null, b.name, b.phone, b.email, roleId, positionId, regionIds?.[0] ?? null, shiftId]);
       const userId = r.rows[0].id;
       await applyPlacement(q, user, userId, b.position, regionIds, b.zoneIds);
       await saveLicenses(q, userId, b);
@@ -293,7 +296,7 @@ export const updateEmployee = async (user, rawId, raw) => {
   const scope = await getDataScope(user);
   try {
     const id = await withTransaction(async (q) => {
-      const found = await q(`SELECT u.id, u.employee_no, p.code AS position, rg.name AS region_name
+      const found = await q(`SELECT u.id, u.employee_no, u.email, p.code AS position, rg.name AS region_name
         FROM users u JOIN positions p ON p.id = u.position_id LEFT JOIN regions rg ON rg.id = u.region_id
         WHERE u.id = $1::bigint FOR UPDATE OF u`, [targetId]);
       if (found.rows.length === 0) throw new AppError(404, ERROR_CODES.EMPLOYEE_NOT_FOUND, '找不到此員工');
@@ -301,14 +304,15 @@ export const updateEmployee = async (user, rawId, raw) => {
 
       // 副理、管理員之外的角色（一般員工；dev 登入叫 STAFF、資料庫叫 EMPLOYEE）一律只能改自己
       if (!['ADMIN', 'MANAGER', 'LEADER'].includes(user.role)) {
-        if (!user.no || user.no !== old.employee_no) throw new AppError(403, ERROR_CODES.FORBIDDEN, '只能修改自己的資料');
+         if (!user.uid || String(user.uid) !== String(old.id)) throw new AppError(403, ERROR_CODES.FORBIDDEN, '只能修改自己的資料');
         b = Object.fromEntries(Object.entries(b).filter(([k]) => SELF_FIELDS.includes(k)));
       } else if (!scope.all && !scope.regionNames.includes(old.region_name)) {
         throw new AppError(404, ERROR_CODES.EMPLOYEE_NOT_FOUND, '找不到此員工');
       }
       if (user.role !== 'ADMIN') {
         if (b.position && b.position !== old.position) throw new AppError(403, ERROR_CODES.FORBIDDEN, '只有系統管理員可以修改職位');
-        if (b.employeeNo && b.employeeNo !== old.employee_no) throw new AppError(403, ERROR_CODES.FORBIDDEN, '只有系統管理員可以修改員工編號');
+        if ('employeeNo' in b && b.employeeNo !== old.employee_no) throw new AppError(403, ERROR_CODES.FORBIDDEN, '只有系統管理員可以修改員工編號');
+        if (b.email && b.email !== String(old.email ?? '').toLowerCase()) throw new AppError(403, ERROR_CODES.FORBIDDEN, '信箱是登入帳號，只有行政可以修改');
       }
       await ensureUnique(q, b, targetId);
 

@@ -54,7 +54,7 @@ describe('LoginPage', () => {
   describe('表單渲染 (Form Rendering) - Requirement 1.1', () => {
     it('renders account input field', () => {
       render(<LoginPage />);
-      expect(screen.getByLabelText('帳號或員工編號')).toBeInTheDocument();
+      expect(screen.getByLabelText('Email')).toBeInTheDocument();
     });
 
     it('renders password input field', () => {
@@ -134,7 +134,7 @@ describe('LoginPage', () => {
       render(<LoginPage />);
 
       const user = userEvent.setup();
-      await user.type(screen.getByLabelText('帳號或員工編號'), 'testuser');
+      await user.type(screen.getByLabelText('Email'), 'testuser');
       await user.type(screen.getByLabelText('密碼'), 'wrongpass');
       await user.click(screen.getByRole('button', { name: '登入' }));
 
@@ -150,7 +150,7 @@ describe('LoginPage', () => {
       render(<LoginPage />);
 
       const user = userEvent.setup();
-      await user.type(screen.getByLabelText('帳號或員工編號'), 'testuser');
+      await user.type(screen.getByLabelText('Email'), 'testuser');
       await user.type(screen.getByLabelText('密碼'), 'wrongpass');
       await user.click(screen.getByRole('button', { name: '登入' }));
 
@@ -183,7 +183,7 @@ describe('LoginPage', () => {
       render(<LoginPage />);
 
       const user = userEvent.setup();
-      await user.type(screen.getByLabelText('帳號或員工編號'), 'testuser');
+      await user.type(screen.getByLabelText('Email'), 'testuser');
       await user.type(screen.getByLabelText('密碼'), 'correctpass');
       await user.click(screen.getByRole('button', { name: '登入' }));
 
@@ -215,7 +215,7 @@ describe('LoginPage', () => {
       render(<LoginPage />);
 
       const user = userEvent.setup();
-      await user.type(screen.getByLabelText('帳號或員工編號'), 'admin');
+      await user.type(screen.getByLabelText('Email'), 'admin');
       await user.type(screen.getByLabelText('密碼'), 'adminpass');
       await user.click(screen.getByRole('button', { name: '登入' }));
 
@@ -247,7 +247,7 @@ describe('LoginPage', () => {
       render(<LoginPage />);
 
       const user = userEvent.setup();
-      await user.type(screen.getByLabelText('帳號或員工編號'), 'user2');
+      await user.type(screen.getByLabelText('Email'), 'user2');
       await user.type(screen.getByLabelText('密碼'), 'pass123');
       await user.click(screen.getByRole('button', { name: '登入' }));
 
@@ -277,7 +277,7 @@ describe('LoginPage', () => {
       render(<LoginPage />);
 
       const user = userEvent.setup();
-      await user.type(screen.getByLabelText('帳號或員工編號'), 'manager');
+      await user.type(screen.getByLabelText('Email'), 'manager');
       await user.type(screen.getByLabelText('密碼'), 'pass456');
       await user.click(screen.getByRole('button', { name: '登入' }));
 

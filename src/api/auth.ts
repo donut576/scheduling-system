@@ -30,7 +30,7 @@ export const authApi = {
 
   // 開啟信件連結時，先確認連結是否有效，並取得員工編號
   checkResetToken: (token: string) =>
-    apiInstance.get<ApiResponse<{ employeeNo: string }>>('/auth/reset-password/check', {
+    apiInstance.get<ApiResponse<{ email: string }>>('/auth/reset-password/check', {
       params: { token },
     }),
 

@@ -24,12 +24,12 @@ const toDevProfile = async (u) => ({
   mustChangePassword: false,
 });
 
-// 登入：員工編號 + 密碼，查資料庫。
+// 登入：Email + 密碼，查資料庫。
 // ENABLE_DEV_LOGIN=true 時，開發用固定帳號（admin/manager/…）仍可登入，測試與 demo 不受影響；正式環境請關閉。
 authRouter.post('/auth/login', asyncHandler(async (req, res) => {
   const { account, password } = req.body || {};
   if (typeof account !== 'string' || typeof password !== 'string' || !account.trim() || !password) {
-    throw new AppError(422, ERROR_CODES.VALIDATION_ERROR, '請輸入員工編號與密碼');
+    throw new AppError(422, ERROR_CODES.VALIDATION_ERROR, '請輸入 Email 與密碼');
   }
   await ensurePermissions(); // 登入回傳的權限清單來自資料庫
   if (config.enableDevLogin) {
@@ -62,13 +62,13 @@ authRouter.post('/auth/change-password', requireAuthAllowMustChange, asyncHandle
 }));
 
 // 忘記密碼（寄信重設）。三支都不需要登入。
-// 不論員工編號存不存在都回同一句話，避免被拿來探測帳號。
+// 不論Email存不存在都回同一句話，避免被拿來探測帳號。
 authRouter.post('/auth/forgot-password', asyncHandler(async (req, res) => {
   await requestPasswordReset((req.body || {}).account);
-  ok(res, null, '若此員工編號存在，重設信已寄出，請到信箱收信');
+  ok(res, null, '若此 Email 存在，重設信已寄出，請到信箱收信');
 }));
 
-// 開啟連結時先確認連結還有效，並取得員工編號顯示在畫面上
+// 開啟連結時先確認連結還有效，並取得 Email 顯示在畫面上
 authRouter.get('/auth/reset-password/check', asyncHandler(async (req, res) => {
   ok(res, await getResetTokenInfo(req.query.token));
 }));

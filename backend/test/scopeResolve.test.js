@@ -31,22 +31,26 @@ test('範圍：副理管北區時，也能看並代排班桃竹區，但主檔�
   const s = resolveScope({ ...base, role: 'MANAGER', managedZoneIds: [1] });
   assert.deepEqual(s.regionNames, ['北中', '北早', '北晚', '桃一早', '桃竹晚']);
   assert.deepEqual(s.dataRegionNames, ['北中', '北早', '北晚']);
+    assert.deepEqual(s.writeRegionNames, ['北中', '北早', '北晚', '桃一早', '桃竹晚']); // 副理可代排班互看大區
 });
 
 test('範圍：沒有管任何大區的副理什麼都看不到', () => {
-  assert.deepEqual(resolveScope({ ...base, role: 'MANAGER', managedZoneIds: [] }), { regionNames: [], dataRegionNames: [] });
+    assert.deepEqual(resolveScope({ ...base, role: 'MANAGER', managedZoneIds: [] }),
+    { regionNames: [], writeRegionNames: [], dataRegionNames: [] });
 });
 
-test('範圍：主任負責一個群組，可看並編輯同大區所有群組', () => {
+test('範圍：主任負責一個群組，可看同大區所有群組，但只能改自己負責的群組', () => {
   const s = resolveScope({ ...base, role: 'LEADER', ownRegionIds: [31] });
   assert.deepEqual(s.regionNames, ['中早', '中晚']);
-  assert.deepEqual(s.dataRegionNames, ['中早', '中晚']);
+  assert.deepEqual(s.writeRegionNames, ['中早']);
+  assert.deepEqual(s.dataRegionNames, ['中早']);
 });
 
-test('範圍：北區主任也能看並代排班桃竹區，主檔資料只能改北區', () => {
+test('範圍：北區主任也能看桃竹區（互看），但排班與主檔資料都只能改自己負責的群組', () => {
   const s = resolveScope({ ...base, role: 'LEADER', ownRegionIds: [13] });
   assert.deepEqual(s.regionNames, ['北中', '北早', '北晚', '桃一早', '桃竹晚']);
-  assert.deepEqual(s.dataRegionNames, ['北中', '北早', '北晚']);
+  assert.deepEqual(s.writeRegionNames, ['北晚']);
+  assert.deepEqual(s.dataRegionNames, ['北晚']);
 });
 
 test('範圍：中區、嘉義各自查看，不互相看', () => {
@@ -67,9 +71,10 @@ test('範圍：同時負責兩個大區的群組時，範圍是兩個大區的�
 });
 
 test('範圍：一般員工只看自己的群組（沒有互看大區時）；沒有群組什麼都看不到', () => {
-  assert.deepEqual(resolveScope({ ...base, role: 'STAFF', ownRegionIds: [32] }), { regionNames: ['中晚'], dataRegionNames: ['中晚'] });
-  assert.deepEqual(resolveScope({ ...base, role: 'STAFF', ownRegionIds: [] }), { regionNames: [], dataRegionNames: [] });
-});
+    assert.deepEqual(resolveScope({ ...base, role: 'STAFF', ownRegionIds: [32] }),
+    { regionNames: ['中晚'], writeRegionNames: ['中晚'], dataRegionNames: ['中晚'] });
+  assert.deepEqual(resolveScope({ ...base, role: 'STAFF', ownRegionIds: [] }),
+    { regionNames: [], writeRegionNames: [], dataRegionNames: [] });});
 
 test('範圍：一般員工也能看（但不能代排班、不能改）互看大區的客戶與班表總覽；不會像主任一樣拿到整個大區', () => {
   const s = resolveScope({ ...base, role: 'STAFF', ownRegionIds: [13] });

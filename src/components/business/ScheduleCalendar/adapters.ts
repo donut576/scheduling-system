@@ -17,11 +17,13 @@ export const fromCalendarResourceId = (id?: string): string | undefined =>
 
 export interface FlattenedResource {
   id: string;
-  employeeNo?: string;
+  employeeNo?: string | null;
   title: string;
   mainTitle: string;
   subTitle?: string;
   groupColor?: string;
+  isOwn?: boolean;
+  groupRank?: number;
 }
 
 export const flattenResourcesWithParentTitle = (
@@ -75,6 +77,8 @@ export const flattenResourcesWithParentTitle = (
         mainTitle,
         subTitle,
         groupColor: node.groupColor,
+        isOwn: node.isOwn,
+        groupRank: node.groupRank,
       });
     });
   };
@@ -86,14 +90,32 @@ export const flattenResourcesWithParentTitle = (
 export const toResourceInputs = (
   resources: ScheduleResource[],
   dimension: ScheduleDimension,
-  currentEmployeeNo?: string,
+  currentUserId?: string,
+  events: ScheduleEvent[] = [],
+  now: number = Date.now(),
 ): ResourceInput[] => {
   let list = flattenResourcesWithParentTitle(resources, dimension);
 
-  // 只有員工維度才有「自己」；用工號比對（客戶維度的 id 可能剛好和登入者 id 相同，不能拿來比）
+  // 主任（後端有帶 groupRank）：先依群組順位（自己負責的群組 → 同大區其他群組 → 互看大區；同一層內早、午、晚班），
+  // 同一個群組內再依「最近一筆任務和現在的時間差」由近到遠；這段期間沒有任務的排在該群組最後
+  // （其餘維持後端的順序，Array.sort 為穩定排序）
+  if (list.some((r) => r.groupRank !== undefined)) {
+    const nearest = new Map<string, number>();
+    for (const e of events) {
+      const gap = Math.abs(dayjs(e.start).valueOf() - now);
+      if (!Number.isNaN(gap) && gap < (nearest.get(e.resourceId) ?? Infinity))
+        nearest.set(e.resourceId, gap);
+    }
+    const gapOf = (r: FlattenedResource) => nearest.get(r.id) ?? Infinity;
+    const rankOf = (r: FlattenedResource) => r.groupRank ?? Number.MAX_SAFE_INTEGER;
+    list = [...list].sort(
+      (a, b) => rankOf(a) - rankOf(b) || (gapOf(a) === gapOf(b) ? 0 : gapOf(a) < gapOf(b) ? -1 : 1),
+    );
+  }
+  // 只有員工維度才有「自己」；員工維度的資源 id 就是員工的 users.id，和登入者 id 比對
+  // （客戶維度的 id 是客戶 id，可能剛好和登入者 id 相同，所以要先確認是員工維度；員工編號可能是空的，不能拿來比）
   const isSelfOf = (r: FlattenedResource) =>
-    dimension === 'employee' && Boolean(currentEmployeeNo && r.employeeNo === currentEmployeeNo);
-
+    dimension === 'employee' && Boolean(currentUserId && r.id === currentUserId);
   if (dimension === 'employee') {
     // 自己排第一個；其他人維持原順序（Array.sort 為穩定排序）
     list = [...list].sort((a, b) => Number(isSelfOf(b)) - Number(isSelfOf(a)));
@@ -172,6 +194,8 @@ export const toEventInputs = (
       end,
       backgroundColor: eventColor,
       borderColor: eventColor,
+      // 後端標成不能改的任務（主任看別群組的任務）：這一筆不能拖曳、不能拉長縮短
+      ...(event.editable === false ? { editable: false } : {}),
       classNames: event.extendedProps?.timeMode === 'FLEXIBLE' ? ['flexible-event'] : undefined,
       extendedProps: {
         scheduleEvent: {

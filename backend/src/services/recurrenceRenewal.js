@@ -1,7 +1,7 @@
 import { withTransaction, query } from '../db.js';
 import { nextDatesAfter, MAX_YEARS } from './recurrence.js';
 import { createTaskTx } from './taskWrite.js';
-import { getScope } from './scope.js';
+import { getWriteScope } from './scope.js';
 import { selectableRegion } from './taskRegion.js';
 
 // 「永不結束」循環任務的自動延續：每天檢查一次，把每個還在使用中的 never 系列
@@ -19,10 +19,10 @@ const limitDateFromToday = () => {
 const ROLE_ALIAS = { EMPLOYEE: 'STAFF' };
 // 用「建立這個循環任務的人」身份補任務，才能正確套用轄區範圍、排班警示等規則
 const seriesCreatorUser = async (q, createdBy) => {
-  const r = await q(`SELECT u.employee_no AS no, ro.code AS role_code FROM users u
+  const r = await q(`SELECT u.id::text AS uid, u.employee_no AS no, ro.code AS role_code FROM users u
     JOIN roles ro ON ro.id = u.role_id WHERE u.id = $1::bigint AND u.is_active`, [createdBy]);
   if (!r.rows[0]) return null;
-  return { no: r.rows[0].no, role: ROLE_ALIAS[r.rows[0].role_code] || r.rows[0].role_code };
+  return { uid: r.rows[0].uid, no: r.rows[0].no, role: ROLE_ALIAS[r.rows[0].role_code] || r.rows[0].role_code };
 };
 
 const renewOne = (seriesId) => withTransaction(async (q) => {
@@ -38,7 +38,7 @@ const renewOne = (seriesId) => withTransaction(async (q) => {
   if (dates.length === 0) return 0;
   const user = await seriesCreatorUser(q, row.created_by);
   if (!user) return 0; // 建立者帳號已停用／刪除，無法判斷轄區與權限，略過並等待人工處理
-  const scope = await getScope(user);
+  const scope = await getWriteScope(user);
   // 當初選的轄區之後可能被停用或調整範圍：不能再選時就不帶，改由系統推算，避免整個系列補不出任務
   const body = { ...row.template_body };
   if (body.regionId && !(await selectableRegion(q, body.regionId, body.branchId))) delete body.regionId;

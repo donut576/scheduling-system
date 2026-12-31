@@ -10,7 +10,7 @@ export interface CustomerListParams {
   page?: number; // 目前頁碼
   pageSize?: number; // 每頁筆數
   keyword?: string; // 關鍵字搜尋
-  groupId?: string; // 依客戶群組篩選
+  ownRegionsOnly?: boolean; // 主任：只列自己負責群組的客戶（客戶頁用；其他角色後端忽略）
 }
 
 // 新增或編輯客戶時使用的表單資料結構
@@ -46,10 +46,9 @@ export const customerApi = {
       params,
     ),
 
-  // 取得所有客戶群組清單
-  groups: (signal?: AbortSignal) =>
-    apiInstance.get<ApiResponse<CustomerGroup[]>>('/customers/groups', { signal }),
-
+  // 取得所有客戶群組清單（主任的任務表單帶 ownRegionsOnly：只列自己負責群組的客戶）
+  groups: (signal?: AbortSignal, params?: { ownRegionsOnly?: boolean }) =>
+    apiInstance.get<ApiResponse<CustomerGroup[]>>('/customers/groups', { signal, params }),
   // 新增一筆客戶資料
   create: (data: CustomerFormData) => apiInstance.post<ApiResponse<Customer>>('/customers', data),
 

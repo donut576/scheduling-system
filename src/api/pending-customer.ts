@@ -15,6 +15,7 @@ export interface PendingCustomerListParams {
   branchId?: string; // 依分店篩選
   startDate?: string; // 開始日期
   endDate?: string; // 結束日期
+  ownRegionsOnly?: boolean; // 主任：只列自己負責轄區的待排任務（其他角色後端忽略）
 }
 
 // 新增或編輯待處理客戶時使用的表單資料結構

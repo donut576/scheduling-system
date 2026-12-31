@@ -9,7 +9,7 @@ const { pool } = await import('../src/db.js');
 const NO = '__AUTH';
 
 const cleanup = async () => {
-  await pool.query('DELETE FROM users WHERE employee_no LIKE $1', [`${NO}%`]);
+    await pool.query(`DELETE FROM users WHERE employee_no LIKE $1 OR email LIKE 'auth%@example.com'`, [`${NO}%`]);
 };
 test.before(cleanup);
 test.after(async () => {
@@ -41,7 +41,7 @@ const create = async (base, admin, n) => {
 test('新員工用預設密碼登入成功，並被標記需要改密碼', async (t) => {
   const base = start(t);
   await create(base, await devAdmin(base), '1');
-  const res = await login(base, `${NO}1`, 'Ecolab1234');
+  const res = await login(base, `auth1@example.com`, 'Ecolab1234');
   const body = await res.json();
   assert.equal(res.status, 200);
   assert.equal(body.data.user.employeeNo, `${NO}1`);
@@ -51,11 +51,26 @@ test('新員工用預設密碼登入成功，並被標記需要改密碼', async
   assert.ok(!('password' in body.data.user));
 });
 
+test('用 Email 登入：不分大小寫；沒有員工編號的員工也能登入；員工編號不能拿來登入', async (t) => {
+  const base = start(t);
+  const admin = await devAdmin(base);
+  await create(base, admin, '7');
+  const noNo = await call(base, 'POST', '/employees', admin, {
+    name: '登入測試8', phone: '0900-555-666', email: 'auth8@example.com', employeeNo: '',
+    position: 'STAFF', shift: '早班', licenses: ['PEST_CONTROL'],
+  });
+  assert.equal(noNo.status, 200);
+  assert.equal((await noNo.json()).data.employeeNo ?? null, null);
+  assert.equal((await login(base, 'AUTH7@Example.com', 'Ecolab1234')).status, 200);
+  assert.equal((await login(base, 'auth8@example.com', 'Ecolab1234')).status, 200);
+  assert.equal((await login(base, `${NO}7`, 'Ecolab1234')).status, 401);
+});
+
 test('帳號不存在與密碼錯誤回同一句訊息', async (t) => {
   const base = start(t);
   await create(base, await devAdmin(base), '2');
-  const wrong = await login(base, `${NO}2`, 'nope');
-  const missing = await login(base, `${NO}NOPE`, 'Ecolab1234');
+  const wrong = await login(base, `auth2@example.com`, 'nope');
+  const missing = await login(base, `nobody@example.com`, 'Ecolab1234');
   assert.equal(wrong.status, 401);
   assert.equal(missing.status, 401);
   assert.equal((await wrong.json()).message, (await missing.json()).message);
@@ -64,7 +79,7 @@ test('帳號不存在與密碼錯誤回同一句訊息', async (t) => {
 test('還沒改密碼前，除了改密碼與個人資料，其他 API 回 403（40303）', async (t) => {
   const base = start(t);
   await create(base, await devAdmin(base), '3');
-  const token = (await (await login(base, `${NO}3`, 'Ecolab1234')).json()).data.accessToken;
+  const token = (await (await login(base, `auth3@example.com`, 'Ecolab1234')).json()).data.accessToken;
   const blocked = await call(base, 'GET', '/dict', token);
   assert.equal(blocked.status, 403);
   assert.equal((await blocked.json()).code, 40303);
@@ -76,7 +91,7 @@ test('還沒改密碼前，除了改密碼與個人資料，其他 API 回 403�
 test('改密碼：規則檢查，成功後解除限制，舊密碼失效', async (t) => {
   const base = start(t);
   await create(base, await devAdmin(base), '4');
-  const token = (await (await login(base, `${NO}4`, 'Ecolab1234')).json()).data.accessToken;
+  const token = (await (await login(base, `auth4@example.com`, 'Ecolab1234')).json()).data.accessToken;
   const change = (body) => call(base, 'POST', '/auth/change-password', token, body);
 
   assert.equal((await change({ currentPassword: 'wrong', newPassword: 'Abcdef12' })).status, 422);
@@ -88,8 +103,8 @@ test('改密碼：規則檢查，成功後解除限制，舊密碼失效', async
   assert.equal(okRes.status, 200);
 
   assert.equal((await call(base, 'GET', '/dict', token)).status, 200);
-  assert.equal((await login(base, `${NO}4`, 'Ecolab1234')).status, 401);
-  const again = await (await login(base, `${NO}4`, 'Newpass88')).json();
+  assert.equal((await login(base, `auth4@example.com`, 'Ecolab1234')).status, 401);
+  const again = await (await login(base, `auth4@example.com`, 'Newpass88')).json();
   assert.equal(again.data.user.mustChangePassword, false);
 });
 
@@ -105,15 +120,15 @@ test('帳號已停用：密碼正確回 403，密碼錯誤仍回 401；舊 token
   const base = start(t);
   const admin = await devAdmin(base);
   const emp = await create(base, admin, '5');
-  const token = (await (await login(base, `${NO}5`, 'Ecolab1234')).json()).data.accessToken;
+  const token = (await (await login(base, `auth5@example.com`, 'Ecolab1234')).json()).data.accessToken;
   assert.equal((await call(base, 'GET', '/auth/profile', token)).status, 200);
 
   assert.equal((await call(base, 'DELETE', `/employees/${emp.id}`, admin)).status, 200);
 
-  const right = await login(base, `${NO}5`, 'Ecolab1234');
+  const right = await login(base, `auth5@example.com`, 'Ecolab1234');
   assert.equal(right.status, 403);
   assert.match((await right.json()).message, /停用/);
-  assert.equal((await login(base, `${NO}5`, 'wrong')).status, 401);
+  assert.equal((await login(base, `auth5@example.com`, 'wrong')).status, 401);
   assert.equal((await call(base, 'GET', '/auth/profile', token)).status, 401);
 });
 
@@ -121,9 +136,9 @@ test('管理員重設密碼：員工密碼回到預設並再次被要求改密�
   const base = start(t);
   const admin = await devAdmin(base);
   const emp = await create(base, admin, '6');
-  const token = (await (await login(base, `${NO}6`, 'Ecolab1234')).json()).data.accessToken;
+  const token = (await (await login(base, `auth6@example.com`, 'Ecolab1234')).json()).data.accessToken;
   await call(base, 'POST', '/auth/change-password', token, { currentPassword: 'Ecolab1234', newPassword: 'Newpass88' });
-  assert.equal((await login(base, `${NO}6`, 'Newpass88')).status, 200);
+  assert.equal((await login(base, `auth6@example.com`, 'Newpass88')).status, 200);
 
   const staff = (await (await login(base, 'staff', 'staff123')).json()).data.accessToken;
   assert.equal((await call(base, 'POST', `/employees/${emp.id}/reset-password`, staff)).status, 403);
@@ -131,8 +146,8 @@ test('管理員重設密碼：員工密碼回到預設並再次被要求改密�
   assert.equal((await call(base, 'POST', '/employees/999999999/reset-password', admin)).status, 404);
 
   assert.equal((await call(base, 'POST', `/employees/${emp.id}/reset-password`, admin)).status, 200);
-  assert.equal((await login(base, `${NO}6`, 'Newpass88')).status, 401);
-  const after = await (await login(base, `${NO}6`, 'Ecolab1234')).json();
+  assert.equal((await login(base, `auth6@example.com`, 'Newpass88')).status, 401);
+  const after = await (await login(base, `auth6@example.com`, 'Ecolab1234')).json();
   assert.equal(after.data.user.mustChangePassword, true);
 });
 

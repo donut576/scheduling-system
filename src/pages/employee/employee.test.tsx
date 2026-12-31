@@ -6,6 +6,7 @@ import userEvent from '@testing-library/user-event';
 import { Modal } from 'antd';
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import EmployeePage from './index';
+import { employeeApi } from '@/api/employee';
 import { usePermissionStore } from '@/stores/usePermissionStore';
 import { useUserStore } from '@/stores/useUserStore';
 import type { Employee } from '@/types/employee';
@@ -262,6 +263,30 @@ describe('EmployeePage', () => {
       });
       const nameInput = screen.getByLabelText('姓名') as HTMLInputElement;
       expect(nameInput.value).toBe('王大明');
+    });
+
+    it('只有行政看得到「重設密碼」，確認後呼叫重設密碼 API', async () => {
+      const user = userEvent.setup();
+      const spy = vi
+        .spyOn(employeeApi, 'resetPassword')
+        .mockResolvedValue({ data: { code: 0, message: 'ok', data: null } } as never);
+
+      // 主任沒有 employee:reset_password：編輯視窗裡沒有按鈕
+      const { unmount } = render(<EmployeePage />);
+      await user.click(screen.getByText('王大明'));
+      await waitFor(() => expect(screen.getByText('編輯員工資料')).toBeInTheDocument());
+      expect(screen.queryByRole('button', { name: /重設密碼/ })).not.toBeInTheDocument();
+      unmount();
+      Modal.destroyAll();
+
+      // 行政：看得到按鈕，確認後以該員工 id 呼叫 API
+      usePermissionStore.getState().buildPermissions([], 'ADMIN');
+      render(<EmployeePage />);
+      await user.click(screen.getByText('王大明'));
+      await user.click(await screen.findByRole('button', { name: /重設密碼/ }));
+      await user.click(await screen.findByRole('button', { name: '確認重設' }));
+      await waitFor(() => expect(spy).toHaveBeenCalledWith('e1'));
+      spy.mockRestore();
     });
 
     it('submits create mutation with form values when saving a new employee', async () => {

@@ -2,9 +2,10 @@ import { query, withTransaction } from '../db.js';
 import { validate } from '../utils/validate.js';
 import { AppError, ERROR_CODES } from '../utils/response.js';
 import { hasPermission } from '../middleware/permission.js';
-import { getScope, customerScopeCondition, customerInRegionNames } from './scope.js';
+import { getWriteScope, customerScopeCondition, customerInRegionNames } from './scope.js';
 import { TASK_TYPES, BASE_SELECT, loadRelations, mapTask } from './tasks.js';
 import { currentUserId } from './taskWrite.js';
+import { snapshotTask, groupOfTask } from './taskChanges.js';
 
 // 來源區間最多 62 天（和班表查詢一致）；一次最多複製 500 筆，避免單一交易過大
 export const MAX_COPY_DAYS = 62;
@@ -68,14 +69,14 @@ export const buildSourceFilter = (p, scope) => {
 // - 不帶指派人員（複製出來是「未排班」，之後再指派；警示規則到指派時才檢查）。
 // - 目標日已有任務也照樣新增（不去重）。
 // - 不帶循環設定、補班資訊、待排轉入來源，複製出來的是獨立的一般任務。
-// - 來源客戶已停用的任務跳過（計入 skippedCount）。
+// - 來源客戶已停用的任務跳過（計入 skippedCount）；主任只複製自己負責群組的任務，其他的也計入跳過。。
 // - 整批在同一個交易裡，任何錯誤都會全部復原。
 export const copySchedule = async (user, raw) => {
   if (!hasPermission(user, 'task:create')) {
     throw new AppError(403, ERROR_CODES.INSUFFICIENT_PERMISSIONS, '權限不足：沒有新增任務的權限');
   }
   const p = parseCopyParams(raw);
-  const scope = await getScope(user);
+  const scope = await getWriteScope(user);
 
   const newIds = await withTransaction(async (q) => {
     const { whereSql, values } = buildSourceFilter(p, scope);
@@ -84,9 +85,20 @@ export const copySchedule = async (user, raw) => {
     if (src.rows.length > MAX_COPY_TASKS) {
       throw fail(`符合條件的任務有 ${src.rows.length} 筆，一次最多複製 ${MAX_COPY_TASKS} 筆，請縮小範圍`);
     }
-    const active = src.rows.filter((r) => r.customer_active);
+    let active = src.rows.filter((r) => r.customer_active);
+    // 主任只複製自己負責群組的任務（同大區、互看大區的任務只能看）。複製出來的任務沒有指派人員，群組照這個情況推算
+    if (scope.groupIds) {
+      const mine = [];
+      for (const row of active) {
+        // eslint-disable-next-line no-await-in-loop
+        const state = await snapshotTask(q, row.id);
+        // eslint-disable-next-line no-await-in-loop
+        const groupId = state ? await groupOfTask(q, { ...state, assignees: [] }) : null;
+        if (!groupId || scope.groupIds.includes(String(groupId))) mine.push(row);
+      }
+      active = mine;
+    }
     const skipped = src.rows.length - active.length;
-
     const by = await currentUserId(q, user);
     const created = [];
     for (const row of active) {

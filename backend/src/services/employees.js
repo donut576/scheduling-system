@@ -2,7 +2,7 @@ import { query } from '../db.js';
 import { validate, parseId } from '../utils/validate.js';
 import { parsePaging, toPage } from '../utils/pagination.js';
 import { AppError, ERROR_CODES } from '../utils/response.js';
-import { getScope } from './scope.js';
+import { getScope, getDataScope } from './scope.js';
 
 // 員工是否屬於指定名稱的群組之一（placeholder 的內容是字串陣列）
 const EXISTS_REGION_NAMES = (placeholder) => `EXISTS (SELECT 1 FROM user_regions ur JOIN regions r2 ON r2.id = ur.region_id
@@ -15,6 +15,8 @@ const LIST_SCHEMA = {
   shift: { type: 'string', max: 20 },
   position: { type: 'string', max: 20 },
   license: { type: 'string', max: 30 },
+    // 主任的員工頁只列自己負責群組的員工（排班時的指派人員選單仍看得到同大區、互看大區，才能找人支援）；其他角色忽略
+  ownRegionsOnly: { type: 'enum', values: ['true', 'false'] },
 };
 
 const likeEscape = (s) => s.replace(/[\\%_]/g, (m) => `\\${m}`);
@@ -74,7 +76,7 @@ export const mapEmployee = (row) => ({
 // 主任只管組員：一般員工、約聘員工、主任；看不到副理、行政
 export const LEADER_VISIBLE_POSITIONS = ['STAFF', 'CONTRACT_STAFF', 'LEADER'];
 
-export const buildEmployeeFilter = (filters, scope, excludeNo = null, onlyPositions = null) => {
+export const buildEmployeeFilter = (filters, scope, excludeUserId = null, onlyPositions = null) => {
   const values = [];
   const where = ['u.is_active'];
   // 範圍：主要群組在範圍內，或任一所屬群組在範圍內（主任、副理可有多個群組）
@@ -91,7 +93,7 @@ export const buildEmployeeFilter = (filters, scope, excludeNo = null, onlyPositi
     const p = `$${values.length}`;
     where.push(`(u.name ILIKE ${p} OR u.employee_no ILIKE ${p} OR u.phone ILIKE ${p} OR u.email ILIKE ${p})`);
   }
-  if (excludeNo) add('u.employee_no <> ?', excludeNo);
+  if (excludeUserId) add('u.id <> ?::bigint', excludeUserId);
   if (onlyPositions) add('p.code = ANY(?::text[])', onlyPositions);
   if (filters.groupId) {
     values.push(parseId(filters.groupId));
@@ -115,13 +117,14 @@ export const buildEmployeeFilter = (filters, scope, excludeNo = null, onlyPositi
 export const listEmployees = async (user, rawQuery) => {
   const filters = validate(rawQuery, LIST_SCHEMA);
   const paging = parsePaging(rawQuery);
-  // 主任只看組員（一般、約聘、主任），列表不含自己；管理員、經理看全部
+    // 主任只看組員（一般、約聘、主任），列表不含自己；管理員、經理看全部
   const isLeader = user.role === 'LEADER';
-  const { whereSql, values } = buildEmployeeFilter(filters, await getScope(user),
-    isLeader ? user.no : null, isLeader ? LEADER_VISIBLE_POSITIONS : null);
+  const scope = isLeader && filters.ownRegionsOnly === 'true' ? await getDataScope(user) : await getScope(user);
+  const { whereSql, values } = buildEmployeeFilter(filters, scope,
+    isLeader ? user.uid : null, isLeader ? LEADER_VISIBLE_POSITIONS : null);
   const n = values.length;
   const [rows, total] = await Promise.all([
-    query(`${SELECT_SQL} ${FROM_SQL} ${whereSql} ORDER BY rg.name NULLS LAST, sh.id NULLS LAST, u.employee_no LIMIT $${n + 1} OFFSET $${n + 2}`,
+    query(`${SELECT_SQL} ${FROM_SQL} ${whereSql} ORDER BY rg.name NULLS LAST, sh.id NULLS LAST, u.employee_no NULLS LAST, u.id LIMIT $${n + 1} OFFSET $${n + 2}`,
       [...values, paging.limit, paging.offset]),
     query(`SELECT count(*)::int AS total ${FROM_SQL} ${whereSql}`, values),
   ]);

@@ -1,11 +1,11 @@
 import { withTransaction } from '../db.js';
 import { validate, parseId } from '../utils/validate.js';
 import { AppError, ERROR_CODES } from '../utils/response.js';
-import { getScope, customerScopeCondition } from './scope.js';
+import { getWriteScope, customerScopeCondition, OUT_OF_WRITE_SCOPE } from './scope.js';
 import { TASK_TYPES, getTask } from './tasks.js';
 import { enforceAlerts, recordAlerts } from './alerts.js';
 import { expandRecurrence } from './recurrence.js';
-import { snapshotTask, recordTaskChange } from './taskChanges.js';
+import { snapshotTask, recordTaskChange, groupOfTask } from './taskChanges.js';
 import { selectableRegion, shiftForTask, shiftOfRegion } from './taskRegion.js';
 
 const REPORT_TYPES = ['APP', 'EDM', 'PAPER', 'PHOTO'];
@@ -76,10 +76,8 @@ const parseIds = (list, label) => list.map((v) => {
   try { return parseId(v); } catch { throw fail(`資料驗證失敗：${label} id 格式錯誤`); }
 });
 
-export const currentUserId = async (q, user) => {
-  const r = await q('SELECT id FROM users WHERE employee_no = $1', [user.no ?? '']);
-  return r.rows[0]?.id ?? null;
-};
+// 登入者的 users.id（見 middleware/auth.js 的 req.user.uid）
+export const currentUserId = async (q, user) => user?.uid ?? null;
 
 // 客戶必須啟用中、且在登入者可看的轄區內；否則一律回「找不到客戶」
 export const requireCustomer = async (q, scope, customerId) => {
@@ -87,7 +85,21 @@ export const requireCustomer = async (q, scope, customerId) => {
   const cond = customerScopeCondition(scope, values);
   const r = await q(`SELECT c.id FROM customers c
     WHERE c.id = $1::bigint AND c.is_active ${cond ? `AND ${cond}` : ''}`, values);
-  if (r.rows.length === 0) throw new AppError(404, ERROR_CODES.CUSTOMER_NOT_FOUND, '找不到此客戶');
+  if (r.rows.length === 0) {
+    // 看得到但不是自己負責的群組（例如主任看同大區、互看大區的客戶）：回 403，讓畫面顯示「只能查看」
+    if (scope.isWriteScope && (await q('SELECT 1 FROM customers WHERE id = $1::bigint AND is_active', [customerId])).rows.length) {
+      throw new AppError(403, ERROR_CODES.FORBIDDEN, OUT_OF_WRITE_SCOPE);
+    }
+    throw new AppError(404, ERROR_CODES.CUSTOMER_NOT_FOUND, '找不到此客戶');
+  }
+};
+
+// 主任只能新增、修改自己負責群組的任務。任務所屬的群組見 taskChanges.js groupOfTask；推算不出群組時不擋（客戶範圍已經檢查過）。
+export const requireTaskGroup = async (q, scope, taskId) => {
+  if (!scope.groupIds) return;
+  const state = await snapshotTask(q, taskId);
+  const groupId = state ? await groupOfTask(q, state) : null;
+  if (groupId && !scope.groupIds.includes(String(groupId))) throw new AppError(403, ERROR_CODES.FORBIDDEN, OUT_OF_WRITE_SCOPE);
 };
 
 const shiftIdByName = async (q, name) => {
@@ -178,7 +190,8 @@ export const createTaskTx = async (q, user, scope, raw) => {
   const id = ins.rows[0].id;
   await replaceRelations(q, id, { contentIds, assigneeIdList, by });
   await recordAlerts(q, id, enforced);
-  await recordTaskChange(q, id, null); // 異動事件（通知用）
+  await requireTaskGroup(q, scope, id);
+  await recordTaskChange(q, id, null); // 異動事件（通知用）  
   return id;
 };
 
@@ -207,7 +220,7 @@ const createRecurringTx = async (q, user, scope, raw) => {
 };
 
 export const createTask = async (user, raw) => {
-  const scope = await getScope(user);
+  const scope = await getWriteScope(user);
   if (hasRecurrence(raw)) {
     const { firstId, count } = await withTransaction((q) => createRecurringTx(q, user, scope, raw));
     return { ...(await getTask(user, String(firstId))), recurrenceCount: count };
@@ -274,10 +287,16 @@ export const updateTaskTx = async (q, user, scope, id, rawInput) => {
     LEFT JOIN shifts s ON s.id = t.shift_id
     LEFT JOIN regions rg ON rg.id = t.region_id
     WHERE t.id = $1::bigint ${cond ? `AND ${cond}` : ''} FOR UPDATE OF t`, values);
-  if (found.rows.length === 0) throw notFound();
+  if (found.rows.length === 0) {
+    if (scope.isWriteScope && (await q('SELECT 1 FROM tasks WHERE id = $1::bigint', [taskId])).rows.length) {
+      throw new AppError(403, ERROR_CODES.FORBIDDEN, OUT_OF_WRITE_SCOPE);
+    }
+    throw notFound();
+  }
   const old = found.rows[0];
 
   if (old.status === 'CANCELLED') throw fail('已取消的任務不能修改');
+  await requireTaskGroup(q, scope, taskId); // 改之前：原本就要是自己負責群組的任務
   const before = await snapshotTask(q, taskId); // 修改前的狀態，改完後比對出異動（通知用）
 
   // 整筆移回待排：把排班欄位換回第一次拖進日曆之前的樣子（備註、路線等手動編輯過的內容保留）
@@ -363,6 +382,7 @@ export const updateTaskTx = async (q, user, scope, id, rawInput) => {
   // 重新排班（變回已排班）後，清除駁回提示
   if (status === 'SCHEDULED') await q('UPDATE tasks SET reject_reason = NULL, rejected_assignees = NULL WHERE id = $1::bigint', [taskId]);
   if (enforced?.needsApproval) await submitApproval(q, by, taskId, enforced.result.violations, b.overrideRemark);
+    await requireTaskGroup(q, scope, taskId); // 改之後：不能改成別的群組的任務（例：換轄區、換班別）
   await recordTaskChange(q, taskId, before);
   return taskId;
 };
@@ -401,7 +421,7 @@ const updateSeriesTx = async (q, user, scope, id, raw) => {
 };
 
 export const updateTask = async (user, id, raw) => {
-  const scope = await getScope(user);
+  const scope = await getWriteScope(user);
   const taskId = await withTransaction((q) => (raw?.recurrenceModifyScope === 'thisAndFuture'
     ? updateSeriesTx(q, user, scope, id, raw)
     : updateTaskTx(q, user, scope, id, raw)));

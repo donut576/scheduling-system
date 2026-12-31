@@ -12,7 +12,7 @@ customersRouter.get('/customers', requireAuth, requirePermission('customer:view'
   asyncHandler(async (req, res) => ok(res, await listCustomers(req.user, req.query))));
 
 customersRouter.get('/customers/groups', requireAuth, requirePermission('customer:view'),
-  asyncHandler(async (req, res) => ok(res, await listCustomerGroups(req.user))));
+  asyncHandler(async (req, res) => ok(res, await listCustomerGroups(req.user, req.query))));
 
 customersRouter.post('/customers', requireAuth, requirePermission('customer:create'),
   asyncHandler(async (req, res) => ok(res, await createCustomer(req.user, req.body), '客戶已建立')));

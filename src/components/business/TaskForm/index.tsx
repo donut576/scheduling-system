@@ -54,6 +54,7 @@ import { getGroupColor } from '@/utils/groupColor';
 import EmployeeSelect from '@/components/business/EmployeeSelect';
 import TaskRegionSelect from '@/components/business/TaskRegionSelect';
 import { isRealApi } from '@/utils/dataSource';
+import { useUserStore } from '@/stores/useUserStore';
 import TimeSelect from '@/components/business/TimeSelect';
 import RecurrenceEditor from '@/components/business/RecurrenceEditor';
 import RecurrenceModifyScopeDialog from './RecurrenceModifyScope';
@@ -223,7 +224,9 @@ const TaskForm: React.FC<TaskFormProps> = ({ mode, initialData, onSubmit, onCanc
   }, [contents, t]);
 
   // Fetch customer groups for cascading group → branch
-  const { data: customerGroups = [] } = useCustomerGroups();
+  // 主任只能替自己負責的群組新增任務，所以集團／分店只列自己群組的客戶
+  const isLeader = useUserStore((state) => state.user?.role === 'LEADER');
+  const { data: customerGroups = [] } = useCustomerGroups({ ownRegionsOnly: isLeader });
   const [localCustomerGroups, setLocalCustomerGroups] = useState<CustomerGroup[]>([]);
 
   const mergedCustomerGroups = useMemo(() => {

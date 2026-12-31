@@ -82,7 +82,7 @@ const toDto = (r) => ({
   readAt: r.readAt ?? undefined, payload: r.payload ? { ...r.payload, history: r.history } : undefined,
 });
 
-const myId = async (user) => (await query('SELECT id FROM users WHERE employee_no = $1', [user.no ?? ''])).rows[0]?.id;
+const myId = async (user) => user?.uid ?? null;
 
 // 站內通知只看自己的（員工、主任、副理都一樣）；channel 以外的「郵件通知紀錄」之後由寄信那一步提供
 export const listMyNotifications = async (user, rawQuery) => {

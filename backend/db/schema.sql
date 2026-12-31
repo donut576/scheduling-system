@@ -108,10 +108,10 @@ CREATE TABLE role_permissions (
 -- ========== 3. 使用者（員工與登入帳號合併）==========
 CREATE TABLE users (              -- 每位員工即一個使用者；登入帳號 = 員工編號
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  employee_no text NOT NULL UNIQUE,                 -- 員工編號，同時是登入帳號
+  employee_no text UNIQUE,                 -- 員工編號，同時是登入帳號
   name text NOT NULL,
   phone text,
-  email text,
+  email text NOT NULL,
   password text NOT NULL DEFAULT 'Ecolab1234',      -- 目前存明碼；預設密碼 Ecolab1234
   password_format text NOT NULL DEFAULT 'PLAIN' CHECK (password_format IN ('PLAIN','BCRYPT')), -- 日後改存雜湊用
   role_id bigint NOT NULL REFERENCES roles(id),     -- 權限
@@ -124,7 +124,7 @@ CREATE TABLE users (              -- 每位員工即一個使用者；登入帳�
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
-CREATE UNIQUE INDEX uq_users_email_lower ON users (lower(email)) WHERE email IS NOT NULL;
+CREATE UNIQUE INDEX uq_users_email_lower ON users (lower(email));
 CREATE TABLE password_reset_tokens (  -- 忘記密碼寄信的重設連結（只存 token 的雜湊）
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   user_id bigint NOT NULL REFERENCES users(id) ON DELETE CASCADE,

@@ -1,8 +1,9 @@
 import { query } from '../db.js';
 import { validate, parseId } from '../utils/validate.js';
 import { AppError, ERROR_CODES } from '../utils/response.js';
-import { getScope, scopeCondition, customerScopeCondition, customerInRegionNames, customerInRegionId, CUSTOMER_REGION_JOIN } from './scope.js';
+import { getScope, getWriteScope, scopeCondition, customerScopeCondition, customerInRegionNames, customerInRegionId, CUSTOMER_REGION_JOIN } from './scope.js';
 import { BASE_SELECT, loadRelations, mapTask } from './tasks.js';
+import { shiftOfRegion } from './taskRegion.js';
 
 export const DIMENSIONS = ['overview', 'customer', 'employee'];
 // 排班可指派的職位（與前端 ASSIGNABLE_POSITIONS 一致）
@@ -59,9 +60,9 @@ const eventsSql = (q, scope, user) => {
   const cond = customerScopeCondition(scope, values);
   if (cond) {
     // 轄區範圍之外，「指派給自己」的任務仍然看得到（例如員工被指派去別的轄區的客戶）
-    values.push(user?.no ?? '');
-    where.push(`(${cond} OR EXISTS (SELECT 1 FROM task_assignees tam JOIN users um ON um.id = tam.user_id
-      WHERE tam.task_id = t.id AND um.employee_no = $${values.length}))`);
+    values.push(user?.uid ?? null);
+    where.push(`(${cond} OR EXISTS (SELECT 1 FROM task_assignees tam
+      WHERE tam.task_id = t.id AND tam.user_id = $${values.length}::bigint))`);
   }
   if (q.groupId && q.dimension === 'customer') add('g.id = ?::bigint', parseId(q.groupId));
   if (q.branchId) add('c.id = ?::bigint', parseId(q.branchId));
@@ -107,14 +108,14 @@ const employeeResources = async (q, scope) => {
   if (q.area) add('rg.name = ?', q.area);
   if (q.areaId) add('rg.id = ?::bigint', parseId(q.areaId));
   if (q.shift) add('sh.name = ?', q.shift);
-  const rows = await query(`SELECT u.id, u.employee_no, u.name, rg.name AS region, rg.color, sh.name AS shift
+    const rows = await query(`SELECT u.id, u.employee_no, u.name, u.region_id::text AS region_id, rg.name AS region, rg.color, sh.name AS shift
     FROM users u JOIN positions p ON p.id = u.position_id
     LEFT JOIN regions rg ON rg.id = u.region_id LEFT JOIN shifts sh ON sh.id = u.shift_id
-    WHERE ${where.join(' AND ')} ORDER BY rg.name NULLS LAST, sh.id NULLS LAST, u.employee_no`, values);
+    WHERE ${where.join(' AND ')} ORDER BY rg.name NULLS LAST, sh.id NULLS LAST, u.employee_no NULLS LAST, u.id`, values);
   return rows.rows.map((r) => {
     // 轄區名稱已含班別（北早、北一晚…），只寫轄區；沒有轄區的才寫班別
     const tag = r.region || r.shift || '';
-    return { id: String(r.id), employeeNo: r.employee_no, title: tag ? `${r.name} (${tag})` : r.name, groupColor: r.color || undefined };
+    return { id: String(r.id), employeeNo: r.employee_no, title: tag ? `${r.name} (${tag})` : r.name, groupColor: r.color || undefined, regionId: r.region_id };
   });
 };
 
@@ -138,9 +139,56 @@ const taskContacts = async (taskRows, assigneesOf) => {
   return { customers, phones: Object.fromEntries(us.rows.map((r) => [r.id, r.phone])) };
 };
 
+// 主任（寫入範圍有 groupIds）：哪些客戶是自己負責的群組（可以排班、修改）。其他角色回傳 null（不限制）
+const writableCustomers = async (writeScope, customerIds) => {
+  if (!writeScope.groupIds) return null;
+  if (customerIds.length === 0) return new Set();
+  const values = [customerIds];
+  const cond = customerScopeCondition(writeScope, values);
+  const r = await query(`SELECT c.id::text AS id FROM customers c WHERE c.id = ANY($1::bigint[]) ${cond ? `AND ${cond}` : ''}`, values);
+  return new Set(r.rows.map((x) => x.id));
+};
+
+// 主任班表的列排序：每個群組一個順位（數字越小越前面）。其他角色回傳 null（照原本順序）。
+//   1. 自己負責的群組 → 2. 同大區其他群組 → 3. 互看大區的群組
+//   同一層內：早班、午班、晚班（不分班的最後），同班別依群組 id（例：北一晚在北二晚前面）
+const SHIFT_RANK = { 早班: 0, 午班: 1, 晚班: 2 };
+export const leaderGroupRanks = async (writeScope) => {
+  if (!writeScope.groupIds) return null;
+  const own = new Set(writeScope.groupIds);
+  const [regions, peers] = await Promise.all([
+    query('SELECT id::text AS id, name, shift, zone_id::text AS zone_id FROM regions WHERE is_active'),
+    query('SELECT zone_id::text AS zone_id, peer_zone_id::text AS peer FROM zone_peers'),
+  ]);
+  const ownZones = new Set(regions.rows.filter((r) => own.has(r.id)).map((r) => r.zone_id));
+  const peerZones = new Set(peers.rows.filter((p) => ownZones.has(p.zone_id)).map((p) => p.peer));
+  const tierOf = (r) => {
+    if (own.has(r.id)) return 0;
+    if (ownZones.has(r.zone_id)) return 1;
+    return peerZones.has(r.zone_id) ? 2 : 3;
+  };
+  const key = (r) => [tierOf(r), SHIFT_RANK[shiftOfRegion(r)] ?? 3, Number(r.id)];
+  const sorted = [...regions.rows].sort((a, b) => {
+    const [x, y] = [key(a), key(b)];
+    return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+  });
+  return new Map(sorted.map((r, i) => [r.id, { rank: i, isOwn: own.has(r.id) }]));
+};
+
+// 客戶屬於哪些群組（依地址比對 region_areas；一個客戶可能屬於多個群組）
+const customerGroupIds = async (customerIds) => {
+  const out = new Map();
+  if (customerIds.length === 0) return out;
+  const r = await query(`SELECT DISTINCT c.id::text AS cid, ra.region_id::text AS rid FROM customers c
+    JOIN region_areas ra ON ra.city = c.city AND (ra.district IS NULL OR ra.district = c.district)
+    WHERE c.id = ANY($1::bigint[])`, [customerIds]);
+  for (const x of r.rows) out.set(x.cid, [...(out.get(x.cid) || []), x.rid]);
+  return out;
+};
+
 export const getSchedule = async (user, rawQuery) => {
   const q = parseQuery(rawQuery);
-  const scope = await getScope(user);
+  const [scope, writeScope] = await Promise.all([getScope(user), getWriteScope(user)]);
   const { sql, values } = eventsSql(q, scope, user);
   const rows = (await query(sql, values)).rows;
 
@@ -173,6 +221,7 @@ export const getSchedule = async (user, rawQuery) => {
     return {
       id: `event-${row.id}`,
       taskId: String(row.id),
+      regionId: region?.id ? String(region.id) : undefined,
       resourceId: String(row.customer_id),
       title: `${row.group_name} - ${row.branch_name}`,
       start: range.start,
@@ -213,18 +262,45 @@ export const getSchedule = async (user, rawQuery) => {
     };
   });
 
-  if (q.dimension === 'overview') return { events: baseEvents, resources: [] };
+    // 主任只能改自己負責群組的任務（跟 taskWrite.js 的檢查一致：客戶在自己的群組，任務所屬群組也是自己的）。
+  // editable: false 的任務，前端不能拖曳、不顯示編輯按鈕；其他角色一律 true（照原本的權限判斷）
+  const customerResourceList = q.dimension === 'customer' ? await customerResources(q, scope) : [];
+  const ownGroups = writeScope.groupIds ? new Set(writeScope.groupIds) : null;
+  const writable = await writableCustomers(writeScope, [...new Set([
+    ...customerIds.map(String), ...customerResourceList.flatMap((g) => g.children.map((b) => b.id)),
+  ])]);
+  const withEditable = (e) => {
+    const { regionId, ...rest } = e;
+    if (!ownGroups) return { ...rest, editable: true };
+    return { ...rest, editable: writable.has(e.resourceId) && (!regionId || ownGroups.has(regionId)) };
+  };
+  // baseEvents 的 resourceId 還是客戶 id（員工維度之後才換成員工），所以在這裡先算好 editable
+  const editableEvents = baseEvents.map(withEditable);
+
+  if (q.dimension === 'overview') return { events: editableEvents, resources: [] };
+
+  // 主任：每一列帶 groupRank（排序順位，見 leaderGroupRanks）與 isOwn；其他角色不帶
+  const ranks = await leaderGroupRanks(writeScope);
+  const NO_GROUP = Number.MAX_SAFE_INTEGER; // 沒有群組的排最後
 
   if (q.dimension === 'customer') {
-    const resources = await customerResources(q, scope);
+    const groupsOf = ranks ? await customerGroupIds(customerResourceList.flatMap((g) => g.children.map((b) => b.id))) : null;
+    // 客戶同時屬於多個群組時，用排最前面的那個（例：同時在北早、北一晚 → 算北早）
+    const rankOfCustomer = (cid) => Math.min(NO_GROUP, ...(groupsOf.get(cid) || []).map((rid) => ranks.get(rid)?.rank ?? NO_GROUP));
+    const resources = customerResourceList.map((g) => ({
+      ...g,
+      children: g.children.map((b) => (ranks ? { ...b, isOwn: writable.has(b.id), groupRank: rankOfCustomer(b.id) } : b)),
+    }));
     const valid = new Set(resources.flatMap((g) => g.children.map((b) => b.id)));
-    return { events: baseEvents.filter((e) => valid.has(e.resourceId)), resources };
+    return { events: editableEvents.filter((e) => valid.has(e.resourceId)), resources };
   }
 
   // 員工維度：每位指派人員一筆事件；只保留出現在員工列上的
-  const resources = await employeeResources(q, scope);
+  const resources = (await employeeResources(q, scope)).map(({ regionId, ...r }) => (ranks
+    ? { ...r, isOwn: Boolean(regionId && ownGroups.has(regionId)), groupRank: ranks.get(regionId)?.rank ?? NO_GROUP }
+    : r));
   const valid = new Set(resources.map((r) => r.id));
-  const events = baseEvents.flatMap((e) => e.extendedProps.assignees
+  const events = editableEvents.flatMap((e) => e.extendedProps.assignees
     .filter((a) => valid.has(a.employeeId))
     .map((a) => ({ ...e, id: `${e.id}-${a.employeeId}`, resourceId: a.employeeId })));
   return { events, resources };

@@ -80,7 +80,7 @@ test('副理：不屬於任何組別，改選負責的大區（只有管理員�
   assert.equal(e.groupId, '');
   assert.deepEqual(e.zoneIds, [zone.id]);
   assert.deepEqual((await rs.getRegionScope()).zones.find((z) => z.id === zone.id).managerIds, [e.id]);
-  const leader = { role: 'LEADER', no: 'LDR01' };
+   const leader = { role: 'LEADER', uid: (await query(`SELECT id::text AS id FROM users WHERE employee_no = 'LDR01'`)).rows[0].id };
   const err = await fails(updateEmployee(leader, e.id, { zoneIds: [] }), /./);
   assert.ok([403, 404].includes(err.status ?? err.statusCode));
   const cleared = await updateEmployee(admin, e.id, { zoneIds: [] });

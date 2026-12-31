@@ -11,11 +11,9 @@ INSERT INTO permissions (code, name) VALUES
   ('task:view','任務：檢視'),
   ('task:create','任務：新增'),
   ('task:edit','任務：編輯'),
-  ('task:delete','任務：刪除'),
   ('task:export','任務：匯出'),
   ('schedule:view','排班：檢視'),
   ('schedule:edit','排班：編輯'),
-  ('schedule:approve','排班：核准'),
   ('customer:view','客戶：檢視'),
   ('customer:create','客戶：新增'),
   ('customer:edit','客戶：編輯'),
@@ -37,16 +35,16 @@ INSERT INTO permissions (code, name) VALUES
   ('system:settings','系統：設定'),
   ('employee:reset_password','員工：重設密碼');
 -- ADMIN（行政）：不含 system:audit —— 稽核紀錄只有 SYSADMIN 看得到
-INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.code='ADMIN' AND p.code IN ('task:view','task:create','task:edit','task:delete','task:export','schedule:view','schedule:edit','schedule:approve','customer:view','customer:create','customer:edit','customer:delete','employee:view','employee:create','employee:edit','employee:delete','employee:reset_password','employee:designate_leave','notification:view','notification:send','notification:manage_template','pending_customer:view','pending_customer:create','pending_customer:convert','pending_customer:delete','map:view','system:settings');
+INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.code='ADMIN' AND p.code IN ('task:view','task:create','task:edit','task:export','schedule:view','schedule:edit','customer:view','customer:create','customer:edit','customer:delete','employee:view','employee:create','employee:edit','employee:delete','employee:reset_password','employee:designate_leave','notification:view','notification:send','notification:manage_template','pending_customer:view','pending_customer:create','pending_customer:convert','pending_customer:delete','map:view','system:settings');
 INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.code='MANAGER' AND p.code IN ('schedule:view','schedule:approve','task:view','task:create','task:edit','task:export','customer:view','customer:create','customer:edit','customer:delete','pending_customer:view','pending_customer:create','pending_customer:convert','pending_customer:delete','employee:view','employee:edit','employee:designate_leave','notification:view','notification:send','notification:manage_template','map:view');
 INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.code='LEADER' AND p.code IN ('task:view','task:create','task:edit','task:export','schedule:view','schedule:edit','customer:view','customer:create','customer:edit','customer:delete','pending_customer:view','pending_customer:create','pending_customer:convert','pending_customer:delete','employee:view','employee:designate_leave','notification:view','notification:send','map:view');
 -- 暫時關閉員工(EMPLOYEE/STAFF)的地圖檢視權限，避免地圖 API 使用量暴增；
 -- 待取得 PE 同意後，把 'map:view' 加回下面的清單即可恢復（2026-12-08）
 INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.code='EMPLOYEE' AND p.code IN ('schedule:view','notification:view','customer:view','employee:view','employee:edit');
--- SYSADMIN：系統維運專用角色，只管稽核紀錄與系統設定，不碰任務/客戶/員工業務資料
-INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.code='SYSADMIN' AND p.code IN ('system:audit','system:settings');
+-- SYSADMIN：系統維運，擁有全部權限（行政的權限＋稽核紀錄 system:audit）
+INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.code='SYSADMIN';
 -- OTHER_STAFF（其他員工）：所有頁面唯讀＋匯出，不能新增/編輯/刪除/核准；map:view 比照上面員工的暫時限制先不給
-INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.code='OTHER_STAFF' AND p.code IN ('task:view','schedule:view','customer:view','employee:view','notification:view','pending_customer:view');
+INSERT INTO role_permissions (role_id, permission_id) SELECT r.id, p.id FROM roles r, permissions p WHERE r.code='OTHER_STAFF' AND p.code IN ('task:view', 'task:export','schedule:view','customer:view','employee:view','notification:view','pending_customer:view');
 INSERT INTO system_settings (key, value, description) VALUES ('notify_default_time','17:00','預設每日通知發送時間（主任沒有自己的設定時使用）');
 
 -- 通知範本預設內容（與 migrate-notification-templates.sql 相同，改文字時兩邊一起改）

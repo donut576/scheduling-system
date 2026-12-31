@@ -117,6 +117,24 @@ test('geocodeCustomer：低精度、查不到、沒有金鑰、手動座標', as
   assert.equal(Number((await row(manual)).latitude), 24.1);
 });
 
+test('geocodeCustomer：已有有效座標時重查失敗，沿用原本座標與狀態；座標已過期才變成失敗', async () => {
+  const fail = async () => { throw new Error('boom'); }; // 模擬網路錯誤
+  const future = new Date(Date.now() + 10 * 86400 * 1000);
+  const valid = await newCustomer('有效座標重查失敗', undefined, { status: 'OK', source: 'GOOGLE', lat: 25.0335, lng: 121.5301, expires: future });
+  const r = await geocodeCustomer(valid, opts(fail));
+  assert.equal(r.status, 'FAILED');
+  const v = await row(valid);
+  assert.equal(v.geocode_status, 'OK');
+  assert.equal(Number(v.latitude), 25.0335);
+  assert.equal(v.geocode_error, 'NETWORK_ERROR');
+  assert.equal(v.geocode_attempts, 1);
+
+  const past = new Date(Date.now() - 86400 * 1000);
+  const expired = await newCustomer('過期座標重查失敗', undefined, { status: 'OK', source: 'GOOGLE', lat: 25.0335, lng: 121.5301, expires: past });
+  await geocodeCustomer(expired, opts(fail));
+  assert.equal((await row(expired)).geocode_status, 'FAILED');
+});
+
 test('geocodeCustomer：用量到上限就不呼叫 Google，客戶維持待定位', async () => {
   await pool.query('DELETE FROM api_usage WHERE kind = $1', [KIND]);
   const id = await newCustomer('超量');

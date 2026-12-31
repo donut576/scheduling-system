@@ -18,7 +18,13 @@ import {
   Modal,
   Divider,
 } from 'antd';
-import { PlusOutlined, CloseOutlined, DeleteOutlined, WarningOutlined } from '@ant-design/icons';
+import {
+  PlusOutlined,
+  CloseOutlined,
+  DeleteOutlined,
+  KeyOutlined,
+  WarningOutlined,
+} from '@ant-design/icons';
 import { useTranslation } from 'react-i18next';
 import type { Dayjs } from 'dayjs';
 import BaseTable, { type ColumnDef, type QueryResult } from '@/components/base/BaseTable';
@@ -40,6 +46,7 @@ import { getGroupColor } from '@/utils/groupColor';
 import { formatPhone } from '@/utils/format';
 import { normalizeRegion, getAreaShortLabel } from '@/utils/regionMapping';
 import { isRealApi } from '@/utils/dataSource';
+import { employeeApi } from '@/api/employee';
 import type { EmployeeFormData, EmployeeListParams } from '@/api/employee';
 import {
   LEAVE_TYPE_MAP,
@@ -432,14 +439,16 @@ const EmployeePage: FC = () => {
     page: 1,
     pageSize: 500,
     area: isLeader ? leaderArea : undefined,
+    // 主任的員工頁只列自己負責群組的員工（同大區、互看大區的員工在班表總覽看）
+    ...(isLeader ? { ownRegionsOnly: true } : {}),
   });
 
   // 判斷是否為組長本人（組長管理組員，不應包含組長自己）
   const isLeaderSelf = useCallback(
     (e: Employee) => {
       if (!isLeader) return false;
-      // 真後端：登入的使用者 id 和員工資料的 id 是兩套編號，不能比對；員工編號是唯一的，只用它
-      if (isRealApi) return Boolean(user?.employeeNo) && e.employeeNo === user?.employeeNo;
+      // 真後端：登入者的 id 就是員工資料的 id（users.id），用 id 比對；員工編號可能是空的，不能拿來認人
+      if (isRealApi) return Boolean(user?.id) && e.id === user?.id;
       return (
         e.id === user?.id ||
         (Boolean(user?.employeeNo) && e.employeeNo === user?.employeeNo) ||
@@ -483,7 +492,9 @@ const EmployeePage: FC = () => {
     state.hasPermission(PERMISSIONS.EMPLOYEE_DESIGNATE_LEAVE),
   );
   const canDelete = usePermissionStore((state) => state.hasPermission(PERMISSIONS.EMPLOYEE_DELETE));
-
+  const canResetPassword = usePermissionStore((state) =>
+    state.hasPermission(PERMISSIONS.EMPLOYEE_RESET_PASSWORD),
+  );
   const createMutation = useCreateEmployee();
   const updateMutation = useUpdateEmployee();
   const deleteMutation = useDeleteEmployee();
@@ -496,6 +507,7 @@ const EmployeePage: FC = () => {
     const effectiveParams = {
       ...filters,
       area: isLeader ? leaderArea : filters.area,
+      ...(isLeader ? { ownRegionsOnly: true } : {}),
     };
     const query = useEmployeeList(effectiveParams) as QueryResult<PaginatedResponse<Employee>>;
     const rawData = query.data;
@@ -566,8 +578,13 @@ const EmployeePage: FC = () => {
 
   const handleStaffSave = useCallback(async () => {
     if (!currentStaffEmployee) return;
-    // 組別與班別員工自己不能改，不送出（表單裡的組別只是顯示用）
-    const { area: _area, shift: _shift, ...values } = await staffForm.validateFields();
+    // 員工自己只能改姓名、電話；組別、班別、Email 不送出（表單裡只是顯示用，Email 只有行政可以改）
+    const {
+      area: _area,
+      shift: _shift,
+      email: _email,
+      ...values
+    } = await staffForm.validateFields();
     const payload = {
       ...values,
       position: currentStaffEmployee.position,
@@ -692,7 +709,9 @@ const EmployeePage: FC = () => {
         content: (
           <>
             <div>
-              {t('employee.deleteConfirm', { name: `${record.name} ${record.employeeNo}` })}
+              {t('employee.deleteConfirm', {
+                name: record.employeeNo ? `${record.name} ${record.employeeNo}` : record.name,
+              })}
             </div>
             <div style={{ marginTop: 8, opacity: 0.65 }}>{t('employee.deleteHint')}</div>
           </>
@@ -708,7 +727,32 @@ const EmployeePage: FC = () => {
     },
     [deleteMutation, t],
   );
-
+  // 重設密碼：改回預設密碼 Ecolab1234，員工下次登入時會被要求變更密碼
+  const handleResetPassword = useCallback(() => {
+    if (!editingEmployee) return;
+    Modal.confirm({
+      title: '重設密碼',
+      content: (
+        <>
+          <div>
+            確定要把「{editingEmployee.name}」的密碼重設為預設密碼 <code>Ecolab1234</code>？
+          </div>
+          <div style={{ marginTop: 8, opacity: 0.65 }}>員工下次登入時，系統會要求他變更密碼。</div>
+        </>
+      ),
+      okText: '確認重設',
+      cancelText: t('common.cancel'),
+      onOk: async () => {
+        try {
+          await employeeApi.resetPassword(editingEmployee.id);
+          message.success('密碼已重設為預設密碼');
+        } catch (e) {
+          message.error((e as Error).message || '重設密碼失敗');
+          throw e;
+        }
+      },
+    });
+  }, [editingEmployee, t]);
   const localizedPositionOptions = useMemo(
     () =>
       [
@@ -900,17 +944,6 @@ const EmployeePage: FC = () => {
               >
                 <Input placeholder={t('employee.phonePlaceholder')} />
               </Form.Item>
-              <Form.Item
-                name="email"
-                label={t('employee.email')}
-                rules={[
-                  { required: true, message: t('employee.emailRequired') },
-                  { type: 'email', message: t('employee.emailInvalid') },
-                ]}
-              >
-                <Input placeholder={t('employee.emailPlaceholder')} />
-              </Form.Item>
-
               <div style={{ textAlign: 'right', marginBottom: 8 }}>
                 <Button type="primary" loading={updateMutation.isPending} onClick={handleStaffSave}>
                   儲存
@@ -918,12 +951,17 @@ const EmployeePage: FC = () => {
               </div>
 
               <Divider>以下僅供查看</Divider>
-
+              <Form.Item
+                name="email"
+                label={t('employee.email')}
+                extra="Email 是登入帳號，需要修改請聯絡行政"
+              >
+                <Input disabled />
+              </Form.Item>
               <Form.Item
                 name="employeeNo"
                 label={t('employee.employeeNo')}
-                tooltip="此員工編號即為系統登入帳號"
-                extra="此編號為系統登入帳號（不可修改）"
+                extra="員工編號不可修改"
               >
                 <Input disabled />
               </Form.Item>
@@ -1026,6 +1064,27 @@ const EmployeePage: FC = () => {
             </div>
           }
         />
+        {editingEmployee && canResetPassword && (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              gap: 12,
+              marginBottom: 16,
+              padding: '8px 12px',
+              background: '#fafafa',
+              borderRadius: 8,
+            }}
+          >
+            <span style={{ fontSize: 13, color: '#595959' }}>
+              員工忘記密碼時，可以重設為預設密碼
+            </span>
+            <Button icon={<KeyOutlined />} onClick={handleResetPassword}>
+              重設密碼
+            </Button>
+          </div>
+        )}
         <Form form={form} layout="vertical">
           <Form.Item
             name="name"
@@ -1048,14 +1107,21 @@ const EmployeePage: FC = () => {
               { required: true, message: t('employee.emailRequired') },
               { type: 'email', message: t('employee.emailInvalid') },
             ]}
+            extra={
+              editingEmployee && user?.role !== 'ADMIN'
+                ? 'Email 是登入帳號，只有行政可以修改'
+                : undefined
+            }
           >
-            <Input placeholder={t('employee.emailPlaceholder')} />
+            <Input
+              placeholder={t('employee.emailPlaceholder')}
+              disabled={Boolean(editingEmployee) && user?.role !== 'ADMIN'}
+            />
           </Form.Item>
           <Form.Item
             name="employeeNo"
             label={t('employee.employeeNo')}
-            rules={[{ required: true, message: t('employee.employeeNoRequired') }]}
-            extra="此編號將作為該員工登入排班系統之唯一帳號"
+            extra="非必填；有填的話不可與其他員工重複"
           >
             <Input placeholder="例如：E001、STAFF01" />
           </Form.Item>

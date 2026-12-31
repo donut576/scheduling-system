@@ -1,11 +1,13 @@
 import { query } from '../db.js';
 import { validate, parseId } from '../utils/validate.js';
 import { parsePaging, toPage } from '../utils/pagination.js';
-import { getScope, customerScopeCondition, customerRegionNamesSql, CUSTOMER_REGION_JOIN, customerHasMyTask } from './scope.js';
+import { getScope,getDataScope, customerScopeCondition, customerRegionNamesSql, CUSTOMER_REGION_JOIN, customerHasMyTask } from './scope.js';
 
 const LIST_SCHEMA = {
   keyword: { type: 'string', max: 50 },
   groupId: { type: 'string', max: 18 },
+  // 主任的客戶頁只列自己負責群組的客戶（班表、任務表單仍看得到同大區、互看大區）；其他角色忽略
+  ownRegionsOnly: { type: 'enum', values: ['true', 'false'] },
 };
 
 const likeEscape = (s) => s.replace(/[\\%_]/g, (m) => `\\${m}`);
@@ -79,7 +81,8 @@ export const buildCustomerFilter = (filters, scope, user = null) => {
 export const listCustomers = async (user, rawQuery) => {
   const filters = validate(rawQuery, LIST_SCHEMA);
   const paging = parsePaging(rawQuery);
-  const { whereSql, values } = buildCustomerFilter(filters, await getScope(user), user);
+  const ownOnly = filters.ownRegionsOnly === 'true' && user.role === 'LEADER';
+  const { whereSql, values } = buildCustomerFilter(filters, ownOnly ? await getDataScope(user) : await getScope(user), user);
   const n = values.length;
   const [rows, total] = await Promise.all([
     query(`${SELECT_SQL} ${FROM_SQL} ${whereSql} ORDER BY g.name, c.name, c.id LIMIT $${n + 1} OFFSET $${n + 2}`,
@@ -97,9 +100,12 @@ export const getCustomer = async (user, id) => {
 };
 
 // 客戶群組＋底下的分店（新增任務的「集團／分店」下拉用）
-export const listCustomerGroups = async (user) => {
-  const { whereSql, values } = buildCustomerFilter({}, await getScope(user), user);
-  const rows = await query(`${SELECT_SQL} ${FROM_SQL} ${whereSql} ORDER BY g.name, c.name, c.id`, values);
+// 客戶群組＋底下的分店（新增任務的「集團／分店」下拉用）
+// 主任帶 ownRegionsOnly=true（任務表單）：只列自己負責群組的客戶，因為主任只能替自己的群組新增任務
+export const listCustomerGroups = async (user, rawQuery = {}) => {
+  const ownOnly = rawQuery.ownRegionsOnly === 'true' && user.role === 'LEADER';
+  const { whereSql, values } = buildCustomerFilter({}, ownOnly ? await getDataScope(user) : await getScope(user), user);
+const rows = await query(`${SELECT_SQL} ${FROM_SQL} ${whereSql} ORDER BY g.name, c.name, c.id`, values);
   const groups = new Map();
   for (const row of rows.rows) {
     const c = mapCustomer(row);

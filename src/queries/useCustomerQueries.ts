@@ -15,7 +15,11 @@ export const customerKeys = {
   lists: () => [...customerKeys.all, 'list'] as const,
   // 依照篩選參數產生不同的快取鍵，讓不同篩選條件的結果各自快取
   list: (params: CustomerListParams) => [...customerKeys.lists(), params] as const,
-  groups: () => [...customerKeys.all, 'groups'] as const,
+  // 只列自己負責群組的版本另外快取；invalidate groups() 時兩種都會一起更新（前綴相同）
+  groups: (ownRegionsOnly?: boolean) =>
+    ownRegionsOnly
+      ? ([...customerKeys.all, 'groups', 'own'] as const)
+      : ([...customerKeys.all, 'groups'] as const),
 };
 
 /**
@@ -38,11 +42,15 @@ export function useCustomerList(params: CustomerListParams) {
 /**
  * 取得客戶群組列表的 hook（用於串聯選單／下拉選單元件）。
  */
-export function useCustomerGroups() {
+export function useCustomerGroups(options?: { ownRegionsOnly?: boolean }) {
+  const ownRegionsOnly = Boolean(options?.ownRegionsOnly);
   return useQuery<CustomerGroup[]>({
-    queryKey: customerKeys.groups(),
+    queryKey: customerKeys.groups(ownRegionsOnly),
     queryFn: async ({ signal }) => {
-      const response = await customerApi.groups(signal);
+      const response = await customerApi.groups(
+        signal,
+        ownRegionsOnly ? { ownRegionsOnly: true } : undefined,
+      );
       return response.data.data;
     },
   });
