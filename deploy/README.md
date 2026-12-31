@@ -29,7 +29,12 @@ done
 SCHEDULING_DB_PASSWORD=（和上面建立使用者時同一個密碼）
 SCHEDULING_JWT_SECRET=（長隨機字串，例如 openssl rand -hex 32）
 SCHEDULING_PUBLIC_URL=（使用者實際開的網址，例如 https://shift-schedule.ecolab-taiwan.com.tw）
-SCHEDULING_GEOCODING_API_KEY=（Google Cloud 的 pe-scheduling-api-geocoding-prod 金鑰，請直接從主控台複製貼上，不要經過信件或通訊軟體）```
+SCHEDULING_GEOCODING_API_KEY=（Google Cloud 的 pe-scheduling-api-geocoding-prod 金鑰，請直接從主控台複製貼上，不要經過信件或通訊軟體）
+SCHEDULING_SMTP_HOST=（例如 smtp.office365.com）
+SCHEDULING_SMTP_PORT=587
+SCHEDULING_SMTP_USER=（寄件信箱帳號）
+SCHEDULING_SMTP_PASS=（寄件信箱密碼，直接在伺服器上輸入）
+SCHEDULING_MAIL_FROM=（寄件者，通常和 SMTP_USER 相同）```
 
 ## 3. 加入服務
 

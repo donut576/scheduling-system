@@ -1,7 +1,7 @@
 # 排班系統：加進現有 docker-compose.yml 的 services 區塊（縮排與其他服務對齊）。
 # 用到現有的 shift-postgres（另開一個專用資料庫 scheduling）與 shift-network、proxy-network。
 # 不用 Redis、Node-RED、Appsmith。
-# 需要的環境變數放在同目錄的 .env：SCHEDULING_DB_PASSWORD、SCHEDULING_JWT_SECRET、SCHEDULING_PUBLIC_URL、SCHEDULING_GEOCODING_API_KEY
+# 需要的環境變數放在同目錄的 .env：SCHEDULING_DB_PASSWORD、SCHEDULING_JWT_SECRET、SCHEDULING_PUBLIC_URL、SCHEDULING_GEOCODING_API_KEY、SCHEDULING_SMTP_HOST、SCHEDULING_SMTP_PORT、SCHEDULING_SMTP_USER、SCHEDULING_SMTP_PASS、SCHEDULING_MAIL_FROM
 
   scheduling-backend:
     image: ghcr.io/donut576/scheduling-system-backend:latest
@@ -16,9 +16,16 @@
        FRONTEND_URL: ${SCHEDULING_PUBLIC_URL}
       # 地址轉座標（Geocoding API，限制伺服器 IP 的那把金鑰）
       GOOGLE_GEOCODING_API_KEY: ${SCHEDULING_GEOCODING_API_KEY}
-      # 正式使用：關掉固定測試帳號；SMTP 還沒設定，信只印在記錄裡
+      # 正式使用：關掉固定測試帳號
       ENABLE_DEV_LOGIN: "false"
-      MAIL_JOB_ENABLED: "false"
+      # 寄信：每日排班異動信、忘記密碼信；客戶通知信先不寄（要開放時改成 "true"）
+      MAIL_JOB_ENABLED: "true"
+      CUSTOMER_MAIL_ENABLED: "false"
+      SMTP_HOST: ${SCHEDULING_SMTP_HOST}
+      SMTP_PORT: ${SCHEDULING_SMTP_PORT}
+      SMTP_USER: ${SCHEDULING_SMTP_USER}
+      SMTP_PASS: ${SCHEDULING_SMTP_PASS}
+      MAIL_FROM: ${SCHEDULING_MAIL_FROM}
       LICENSE_JOB_ENABLED: "false"
     depends_on:
       - shift-postgres

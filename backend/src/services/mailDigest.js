@@ -1,4 +1,5 @@
 import { query, withTransaction } from '../db.js';
+import { config } from '../config.js';
 import { sendMail } from './mailer.js';
 import { buildCustomerRecipients } from './customerMail.js';
 import { diffFields } from './taskChanges.js';
@@ -175,7 +176,7 @@ const mainContactIds = async (q, cids) => {
 
 // 處理一個群組：把「發送時間之前」累積的待寄異動合成信件，寫進寄件佇列。回傳寄出（排入佇列）幾封。
 export const processRegion = async (q, regionId, { cutoffSql = 'now()', cutoffParams = [], sender }) => {
-  const rows = (await q(`SELECT id::text AS id, task_id::text AS task_id, change_type, recipient_type,
+  let rows = (await q(`SELECT id::text AS id, task_id::text AS task_id, change_type, recipient_type,
       recipient_user_id::text AS uid, recipient_contact_id::text AS cid, detail
     FROM notification_changes WHERE status = 'PENDING' AND ${regionId ? 'region_id = $1::bigint' : 'region_id IS NULL'}
       AND created_at <= ${cutoffSql} ORDER BY id FOR UPDATE`, regionId ? [regionId, ...cutoffParams] : cutoffParams)).rows;
@@ -191,6 +192,14 @@ export const processRegion = async (q, regionId, { cutoffSql = 'now()', cutoffPa
   if (!sender.enabled) { // 這位主任關閉了自動通知：這批異動不寄（之後重新開啟，仍會跟上次寄出的版本比對）
     await q(`UPDATE notification_changes SET status = 'CANCELLED' WHERE id = ANY($1::bigint[])`, [rows.map((r) => r.id)]);
     return 0;
+  }
+
+  // 客戶通知信還沒開放（CUSTOMER_MAIL_ENABLED 不是 true）：客戶的異動不寄，標成取消，只寄員工
+  if (!config.customerMailEnabled) {
+    const skipped = rows.filter((r) => r.recipient_type !== 'EMPLOYEE');
+    if (skipped.length) await q(`UPDATE notification_changes SET status = 'CANCELLED' WHERE id = ANY($1::bigint[])`, [skipped.map((r) => r.id)]);
+    rows = rows.filter((r) => r.recipient_type === 'EMPLOYEE');
+    if (rows.length === 0) return 0;
   }
 
   // 客戶的異動歸到主要聯絡人底下，同一個客戶（主要聯絡人＋備用窗口）合成一封

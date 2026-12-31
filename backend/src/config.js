@@ -27,6 +27,8 @@ export const config = {
   // 排程開關與間隔（小時）；單機執行，多台後端同時跑時請只開其中一台
   geocodeJobEnabled: process.env.GEOCODE_JOB_ENABLED !== 'false',
   geocodeJobIntervalHours: Number(process.env.GEOCODE_JOB_INTERVAL_HOURS || 6),
+  // 客戶通知信：預設不寄（只寄員工）；要開放時設 CUSTOMER_MAIL_ENABLED=true
+  customerMailEnabled: process.env.CUSTOMER_MAIL_ENABLED === 'true',
   // 寄信（SMTP）。沒設定 SMTP_HOST 時不會真的寄，只把信件內容印在後端終端機（開發用）
   smtp: {
     host: process.env.SMTP_HOST || '',
