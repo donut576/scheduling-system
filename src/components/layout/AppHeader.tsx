@@ -28,7 +28,7 @@ const AppHeader: React.FC = () => {
   const navigate = useNavigate();
   const { t } = useTranslation();
   const { toggleSidebar } = useAppStore();
-  const { user, logout } = useUserStore();
+  const { user, signOut } = useUserStore();
 
   // 使用者選單是否展開；展開時在畫面上加一層半透明陰影
   const [userMenuOpen, setUserMenuOpen] = useState(false);
@@ -96,7 +96,7 @@ const AppHeader: React.FC = () => {
                 danger: true,
                 icon: <LogoutOutlined />,
                 label: t('auth.logout'),
-                onClick: logout,
+                onClick: () => void signOut(),
               },
             ],
           }}

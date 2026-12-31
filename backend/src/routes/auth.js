@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Router } from 'express';
 import { config } from '../config.js';
 import { DEV_USERS } from '../data/devUsers.js';
@@ -7,6 +8,7 @@ import { asyncHandler } from '../utils/asyncHandler.js';
 import { ok, AppError, ERROR_CODES } from '../utils/response.js';
 import { pool } from '../db.js';
 import { loginWithDb, getDbProfile, changePassword } from '../services/auth.js';
+import { recordLogout } from '../services/loginLogs.js';
 import { ensurePermissions, permissionsOf } from '../services/permissions.js';
 import { requestPasswordReset, getResetTokenInfo, resetPasswordWithToken } from '../services/passwordReset.js';
 
@@ -39,9 +41,17 @@ authRouter.post('/auth/login', asyncHandler(async (req, res) => {
       return ok(res, { accessToken, expiresIn: config.tokenTtlSec, user: await toDevProfile(dev) });
     }
   }
-  const user = await loginWithDb(account, password);
-  const accessToken = signToken({ sub: user.id, role: user.role, no: user.employeeNo, src: 'db' }, config.jwtSecret, config.tokenTtlSec);
+  // sid：這次登入的編號，登入紀錄（login_logs.session_id）與登出時回填登出時間用
+  const sid = randomUUID();
+  const user = await loginWithDb(account, password, sid);
+  const accessToken = signToken({ sub: user.id, role: user.role, no: user.employeeNo, src: 'db', sid }, config.jwtSecret, config.tokenTtlSec);
   ok(res, { accessToken, expiresIn: config.tokenTtlSec, user });
+}));
+
+// 登出：在登入紀錄回填登出時間（token 本身仍到期才失效；前端會清掉 token）。開發用固定帳號沒有紀錄，直接回成功
+authRouter.post('/auth/logout', requireAuthAllowMustChange, asyncHandler(async (req, res) => {
+  if (req.user.src === 'db') await recordLogout(req.user.sid);
+  ok(res, null, '已登出');
 }));
 
 authRouter.get('/auth/profile', requireAuthAllowMustChange, asyncHandler(async (req, res) => {

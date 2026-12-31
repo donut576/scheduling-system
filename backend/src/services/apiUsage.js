@@ -16,7 +16,14 @@ export const reserveUsage = async (kind, limit) => {
      RETURNING used`,
     [kind, limit],
   );
-  return r.rowCount > 0;
+  if (r.rowCount === 0) return false;
+  // 每日用量（只記有算進上限的那幾次；日期以台灣時間算）。記失敗不影響呼叫
+  await query(
+    `INSERT INTO api_usage_daily (day, kind, used) VALUES ((now() AT TIME ZONE 'Asia/Taipei')::date, $1, 1)
+     ON CONFLICT (day, kind) DO UPDATE SET used = api_usage_daily.used + 1, updated_at = now()`,
+    [kind],
+  ).catch(() => {});
+  return true;
 };
 
 /** 這個月某種服務已用幾次 */

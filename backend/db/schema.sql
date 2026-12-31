@@ -235,6 +235,13 @@ CREATE TABLE api_usage (          -- 每月 API 用量（GEOCODE／MAP_LOAD）�
   updated_at timestamptz NOT NULL DEFAULT now(),
   PRIMARY KEY (month, kind)
 );
+CREATE TABLE api_usage_daily (    -- 每日 API 用量（SYSADMIN 看每日用量、月底預估、單日暴增警示用）；日期以台灣時間算
+  day date NOT NULL,
+  kind text NOT NULL,
+  used int NOT NULL DEFAULT 0,
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY (day, kind)
+);
 CREATE TABLE customer_contacts (  -- 聯絡人：slot 1 = 主要聯絡人（必填）；slot 2 = 備用窗口（只有一位，選填）
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   customer_id bigint NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
@@ -455,13 +462,14 @@ CREATE TABLE audit_logs (
 CREATE INDEX idx_audit_target ON audit_logs(target_type, target_id);
 
 -- operation_logs／login_logs：SYSADMIN 專用系統紀錄（見 claude/SYSADMIN-系統紀錄規劃.md）。
--- 只記寫入類操作與登入，只能新增；operation_logs 以觸發器擋掉 UPDATE/DELETE，連 ADMIN 也不能改或刪。
+-- 只記寫入類操作與登入，只能新增；以觸發器擋掉修改，連 ADMIN 也不能改。
+-- 保存 1 年：只有 1 年以前的紀錄可以刪除（給每天清除的排程用），1 年內的一律不能刪。
 CREATE TABLE operation_logs (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   started_at timestamptz NOT NULL DEFAULT now(),
   finished_at timestamptz,
   duration_ms integer,
-  operator_id bigint REFERENCES users(id),
+  operator_id bigint,                -- 不設外鍵：紀錄不能改，員工資料刪除後紀錄仍要保留（姓名、角色另存快照）
   operator_name text,
   operator_role text,
   action_type text NOT NULL CHECK (action_type IN ('CREATE','UPDATE','DELETE','EXPORT','IMPORT','PERMISSION_CHANGE')),
@@ -485,25 +493,33 @@ CREATE INDEX idx_operation_logs_request ON operation_logs(request_id);
 
 CREATE TABLE login_logs (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  user_id bigint REFERENCES users(id),
+  user_id bigint,                    -- 不設外鍵（同 operation_logs.operator_id）；帳號不存在時是 NULL
   account text NOT NULL,
   login_at timestamptz NOT NULL DEFAULT now(),
   logout_at timestamptz,
   session_id text,
-  result text NOT NULL CHECK (result IN ('SUCCESS','WRONG_PASSWORD','LOCKED','INACTIVE'))
+  result text NOT NULL CHECK (result IN ('SUCCESS','WRONG_PASSWORD','INACTIVE'))
 );
 CREATE INDEX idx_login_logs_user ON login_logs(user_id, login_at DESC);
 CREATE INDEX idx_login_logs_login_at ON login_logs(login_at DESC);
 
 CREATE OR REPLACE FUNCTION forbid_operation_log_mutation() RETURNS trigger AS $$
 BEGIN
-  RAISE EXCEPTION 'operation_logs 僅能新增，不可修改或刪除';
+  RAISE EXCEPTION 'operation_logs 僅能新增，不可修改';
 END;
 $$ LANGUAGE plpgsql;
 CREATE TRIGGER trg_operation_logs_no_update BEFORE UPDATE ON operation_logs
   FOR EACH ROW EXECUTE FUNCTION forbid_operation_log_mutation();
+CREATE OR REPLACE FUNCTION forbid_operation_log_delete() RETURNS trigger AS $$
+BEGIN
+  IF OLD.started_at >= now() - interval '1 year' THEN
+    RAISE EXCEPTION 'operation_logs 只能刪除 1 年以前的紀錄';
+  END IF;
+  RETURN OLD;
+END;
+$$ LANGUAGE plpgsql;
 CREATE TRIGGER trg_operation_logs_no_delete BEFORE DELETE ON operation_logs
-  FOR EACH ROW EXECUTE FUNCTION forbid_operation_log_mutation();
+  FOR EACH ROW EXECUTE FUNCTION forbid_operation_log_delete();
 
 CREATE OR REPLACE FUNCTION guard_login_log_update() RETURNS trigger AS $$
 BEGIN
@@ -522,7 +538,10 @@ CREATE TRIGGER trg_login_logs_guard_update BEFORE UPDATE ON login_logs
   FOR EACH ROW EXECUTE FUNCTION guard_login_log_update();
 CREATE OR REPLACE FUNCTION forbid_login_log_delete() RETURNS trigger AS $$
 BEGIN
-  RAISE EXCEPTION 'login_logs 不可刪除';
+  IF OLD.login_at >= now() - interval '1 year' THEN
+    RAISE EXCEPTION 'login_logs 只能刪除 1 年以前的紀錄';
+  END IF;
+  RETURN OLD;
 END;
 $$ LANGUAGE plpgsql;
 CREATE TRIGGER trg_login_logs_no_delete BEFORE DELETE ON login_logs

@@ -73,16 +73,17 @@ export const validateBody = (raw, { partial }) => {
   if (leaves) b.leaves = leaves;
   for (const k of ['name', 'phone', 'email', 'employeeNo']) if (typeof b[k] === 'string') b[k] = b[k].trim();
   if (b.email) b.email = b.email.toLowerCase();
-  // 員工編號非必填：空字串一律存成 NULL（多位員工都沒有編號時不會撞到唯一限制）
-  if ('employeeNo' in b) b.employeeNo = b.employeeNo || null;
+  // 員工編號、電話非必填：有送這個欄位但是空白時存成 NULL（清掉）。
+  // 用 raw 判斷有沒有送，因為空字串在 validate 之後可能已經不在 b 裡；員工編號存 NULL 才不會撞到唯一限制
+  for (const k of ['employeeNo', 'phone']) if ((raw && k in raw) || k in b) b[k] = b[k] || null;
   const errors = [];
   if (!partial) {
-    for (const [k, label] of [['name', '姓名'], ['phone', '電話'], ['email', '信箱'], ['position', '職位']]) {
+    for (const [k, label] of [['name', '姓名'], ['email', '信箱'], ['position', '職位']]) {
       if (!b[k]) errors.push({ field: k, message: `${label}必填` });
     }
   } else {
-    // 更新時，有帶這些欄位就不可以是空的（信箱是登入帳號，不能被清空）
-    for (const k of ['name', 'phone', 'email']) {
+    // 更新時，有帶這些欄位就不可以是空的（信箱是登入帳號，不能被清空；員工編號、電話可以清空）
+    for (const k of ['name', 'email']) {
       if (k in (raw || {}) && !b[k]) errors.push({ field: k, message: '不可為空' });
     }
   }
@@ -277,7 +278,7 @@ export const createEmployee = async (user, raw) => {
       const shiftId = b.shift ? await lookupId(q, 'shifts', 'name', b.shift, 'shift', '班別') : null;
       const r = await q(`INSERT INTO users (employee_no, name, phone, email, role_id, position_id, region_id, shift_id)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8) RETURNING id`,
-      [b.employeeNo ?? null, b.name, b.phone, b.email, roleId, positionId, regionIds?.[0] ?? null, shiftId]);
+       [b.employeeNo ?? null, b.name, b.phone ?? null, b.email, roleId, positionId, regionIds?.[0] ?? null, shiftId]);
       const userId = r.rows[0].id;
       await applyPlacement(q, user, userId, b.position, regionIds, b.zoneIds);
       await saveLicenses(q, userId, b);

@@ -332,7 +332,7 @@ function renderEmployeeCard(
           <div style={{ fontWeight: 700, color: '#000', fontSize: 15, marginBottom: 8 }}>
             {getPositionLabel(record.position, t)}
           </div>
-          <div>{`${t('employee.phoneLabel')}：${formatPhone(record.phone)}`}</div>
+          <div>{`${t('employee.phoneLabel')}：${formatPhone(record.phone) || '未填'}`}</div>
           {record.email && <div>{`${t('employee.emailLabel')}：${record.email}`}</div>}
           <div className="management-card-group-line">
             <span>{t('employee.group')}：</span>
@@ -937,11 +937,7 @@ const EmployeePage: FC = () => {
               >
                 <Input placeholder={t('employee.namePlaceholder')} />
               </Form.Item>
-              <Form.Item
-                name="phone"
-                label={t('employee.phone')}
-                rules={[{ required: true, message: t('employee.phoneRequired') }]}
-              >
+              <Form.Item name="phone" label={t('employee.phone')}>
                 <Input placeholder={t('employee.phonePlaceholder')} />
               </Form.Item>
               <div style={{ textAlign: 'right', marginBottom: 8 }}>
@@ -1093,11 +1089,7 @@ const EmployeePage: FC = () => {
           >
             <Input placeholder={t('employee.namePlaceholder')} />
           </Form.Item>
-          <Form.Item
-            name="phone"
-            label={t('employee.phone')}
-            rules={[{ required: true, message: t('employee.phoneRequired') }]}
-          >
+          <Form.Item name="phone" label={t('employee.phone')}>
             <Input placeholder={t('employee.phonePlaceholder')} />
           </Form.Item>
           <Form.Item

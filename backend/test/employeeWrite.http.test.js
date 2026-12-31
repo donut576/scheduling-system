@@ -246,3 +246,17 @@ test('指定休假：每一段各自的假別，重疊會被擋下', async (t) =
   assert.equal(overlap.status, 422);
   assert.match(JSON.stringify(await overlap.json()), /這段日期和已有的排休重疊/);
 });
+
+
+test('電話非必填：不填可以新增；改成空白會清掉', async (t) => {
+  const base = start(t);
+  const admin = await login(base, 'admin', 'admin123');
+  const groupId = String((await pool.query('SELECT id FROM regions WHERE is_active ORDER BY id LIMIT 1')).rows[0].id);
+  const res = await call(base, 'POST', '/employees', admin, BODY('17', { phone: '', groupId }));
+  assert.equal(res.status, 200);
+  const emp = (await res.json()).data;
+  assert.equal((await pool.query('SELECT phone FROM users WHERE id = $1::bigint', [emp.id])).rows[0].phone, null);
+  assert.equal((await call(base, 'PATCH', `/employees/${emp.id}`, admin, { phone: '0933-000-111' })).status, 200);
+  assert.equal((await call(base, 'PATCH', `/employees/${emp.id}`, admin, { phone: '' })).status, 200);
+  assert.equal((await pool.query('SELECT phone FROM users WHERE id = $1::bigint', [emp.id])).rows[0].phone, null);
+});

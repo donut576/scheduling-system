@@ -37,4 +37,10 @@ export const authApi = {
   // 用信件連結設定新密碼
   resetPassword: (data: ResetPasswordRequest) =>
     apiInstance.post<ApiResponse<null>>('/auth/reset-password', data),
+
+  // 登出：後端在登入紀錄回填登出時間。token 直接帶上，避免前端先清掉 token 才送出
+  logout: (token: string) =>
+    apiInstance.post<ApiResponse<null>>('/auth/logout', null, {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
 };

@@ -1,12 +1,60 @@
-// 員工批次匯入：node scripts/import-employees.mjs employees.json [--commit]
+// 員工批次匯入：node scripts/import-employees.mjs 員工.csv [--commit]
 // 預設只試跑（不寫入）；加 --commit 才真的新增。走系統原本的新增員工流程（含主任、副理的轄區寫入）。
+//
+// 檔案格式（擇一）：
+//   .csv：Excel「另存新檔 → CSV UTF-8（逗號分隔）」。第一列是標題，欄位依標題名稱對應，順序不拘，標題前的 * 可有可無：
+//         姓名（必填）、信箱（必填，登入帳號）、職位（必填）、優先組別（一般員工、約聘、主任必填）、電話、員工編號、證照
+//         優先組別、證照可填多個，用「、」「,」「，」或換行隔開（主任、副理常填多個組別）
+//   .json：[{ row, name, phone, email, employeeNo, position, regions: [...], licenses: [{ name, effectiveOn, expiresOn }] }]
 import fs from 'node:fs';
 import { pool, query } from '../src/db.js';
 import { validateBody, createEmployee } from '../src/services/employeeWrite.js';
 
 const [file, flag] = process.argv.slice(2);
 const commit = flag === '--commit';
-const rows = JSON.parse(fs.readFileSync(file, 'utf8'));
+
+// 簡單的 CSV 解析：支援雙引號包住的欄位（裡面可以有逗號、換行、""）
+const parseCsv = (text) => {
+  const out = []; let row = []; let cell = ''; let quoted = false;
+  const src = text.replace(/^\uFEFF/, ''); // Excel 的 UTF-8 檔頭
+  for (let i = 0; i < src.length; i += 1) {
+    const ch = src[i];
+    if (quoted) {
+      if (ch === '"' && src[i + 1] === '"') { cell += '"'; i += 1; } else if (ch === '"') quoted = false; else cell += ch;
+    } else if (ch === '"') quoted = true;
+    else if (ch === ',') { row.push(cell); cell = ''; } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && src[i + 1] === '\n') i += 1;
+      row.push(cell); out.push(row); row = []; cell = '';
+    } else cell += ch;
+  }
+  if (cell || row.length) { row.push(cell); out.push(row); }
+  return out.filter((r) => r.some((c) => c.trim()));
+};
+const splitList = (v) => String(v ?? '').split(/[、,，;；\n]/).map((s) => s.trim()).filter(Boolean);
+const COLUMNS = { 姓名: 'name', 電話: 'phone', 信箱: 'email', 員工編號: 'employeeNo', 職位: 'position', 優先組別: 'regions', 證照: 'licenses' };
+const readCsv = (path) => {
+  const [header, ...body] = parseCsv(fs.readFileSync(path, 'utf8'));
+  // 標題可能是「*姓名」或「*優先組別（下拉選單，主任、副理可填多個）」：去掉 *，依開頭的欄位名稱對應
+  const keys = header.map((h) => {
+    const name = h.replace(/[*＊\s]/g, '');
+    return Object.entries(COLUMNS).find(([label]) => name.startsWith(label))?.[1] ?? null;
+  });
+  for (const need of ['name', 'email', 'position']) {
+    if (!keys.includes(need)) throw new Error(`CSV 第一列找不到「${Object.keys(COLUMNS).find((k) => COLUMNS[k] === need)}」欄位`);
+  }
+  return body.map((cells, i) => {
+    const r = { row: i + 2, regions: [], licenses: [] }; // 第 1 列是標題
+    keys.forEach((k, j) => {
+      if (!k) return;
+      const v = String(cells[j] ?? '').trim();
+      if (k === 'regions') r.regions = splitList(v);
+      else if (k === 'licenses') r.licenses = splitList(v).map((name) => ({ name }));
+      else r[k] = v;
+    });
+    return r;
+  });
+};
+const rows = file.toLowerCase().endsWith('.csv') ? readCsv(file) : JSON.parse(fs.readFileSync(file, 'utf8'));
 const admin = { role: 'ADMIN', no: 'ADMIN01' };
 
 const positions = Object.fromEntries((await query('SELECT code, name FROM positions')).rows.map((r) => [r.name, r.code]));
@@ -20,10 +68,10 @@ for (const r of rows) {
   try {
     const position = positions[r.position];
     if (!position) throw new Error(`職位「${r.position}」不在系統內`);
-    const rs = r.regions.map((n) => { if (!regions[n]) throw new Error(`優先組別「${n}」不在系統內`); return regions[n]; });
+    const rs = (r.regions || []).map((n) => { if (!regions[n]) throw new Error(`優先組別「${n}」不在系統內`); return regions[n]; });
     const body = {
       name: r.name, phone: r.phone, email: r.email, employeeNo: r.employeeNo, position,
-      licenseDetails: r.licenses.map((l) => {
+      licenseDetails: (r.licenses || []).map((l) => {
         if (!licenses[l.name]) throw new Error(`證照「${l.name}」不在系統內`);
         return { code: licenses[l.name], effectiveOn: l.effectiveOn || null, expiresOn: l.expiresOn || null };
       }),

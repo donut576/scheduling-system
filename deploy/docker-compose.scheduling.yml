@@ -1,7 +1,7 @@
 # 排班系統：加進現有 docker-compose.yml 的 services 區塊（縮排與其他服務對齊）。
 # 用到現有的 shift-postgres（另開一個專用資料庫 scheduling）與 shift-network、proxy-network。
 # 不用 Redis、Node-RED、Appsmith。
-# 需要的環境變數放在同目錄的 .env：SCHEDULING_DB_PASSWORD、SCHEDULING_JWT_SECRET、SCHEDULING_PUBLIC_URL
+# 需要的環境變數放在同目錄的 .env：SCHEDULING_DB_PASSWORD、SCHEDULING_JWT_SECRET、SCHEDULING_PUBLIC_URL、SCHEDULING_GEOCODING_API_KEY
 
   scheduling-backend:
     image: ghcr.io/donut576/scheduling-system-backend:latest
@@ -13,9 +13,11 @@
       DATABASE_URL: postgres://scheduling_app:${SCHEDULING_DB_PASSWORD}@shift-postgres:5432/scheduling
       JWT_SECRET: ${SCHEDULING_JWT_SECRET}
       CORS_ORIGIN: ${SCHEDULING_PUBLIC_URL}
-      FRONTEND_URL: ${SCHEDULING_PUBLIC_URL}
-      # 測試階段：保留固定測試帳號、先不跑背景排程、不設 SMTP（信只印在記錄裡）
-      ENABLE_DEV_LOGIN: "true"
+       FRONTEND_URL: ${SCHEDULING_PUBLIC_URL}
+      # 地址轉座標（Geocoding API，限制伺服器 IP 的那把金鑰）
+      GOOGLE_GEOCODING_API_KEY: ${SCHEDULING_GEOCODING_API_KEY}
+      # 正式使用：關掉固定測試帳號；SMTP 還沒設定，信只印在記錄裡
+      ENABLE_DEV_LOGIN: "false"
       MAIL_JOB_ENABLED: "false"
       LICENSE_JOB_ENABLED: "false"
     depends_on:

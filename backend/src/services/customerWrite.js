@@ -243,7 +243,8 @@ const reload = async (user, id) => {
   return found;
 };
 
-export const createCustomer = async (user, raw) => {
+// opts.geocode = false：不在背景馬上查座標（批次匯入用，避免腳本結束時查到一半；由定位排程補查待定位的客戶）
+export const createCustomer = async (user, raw, { geocode = true } = {}) => {
   const b = validateBody(raw, { partial: false });
   const scope = await getDataScope(user);
   // 前端有直接給座標就當「手動座標」（不自動查 Google、不過期）；否則存成待定位，儲存後在背景查
@@ -262,8 +263,7 @@ export const createCustomer = async (user, raw) => {
     await upsertBackups(q, r.rows[0].id, b);
     return r.rows[0].id;
   });
-  if (!manualCoords && b.address) scheduleGeocode(id);
-  return reload(user, id);
+  if (geocode && !manualCoords && b.address) scheduleGeocode(id);  return reload(user, id);
 };
 
 export const updateCustomer = async (user, rawId, raw) => {
